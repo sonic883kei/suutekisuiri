@@ -1495,6 +1495,93 @@ function checkU26(q, choices) {
     return false;
 }
 
+// ㉘ 面積（その他）: 図の座標から面積・比を実測し、問題文の数値だけから独立に解き直して照合する
+const u28Pos = {};
+function checkU28(q, choices) {
+    const G = R.Geom, num = Number, t = q.text, items = (q.figure && q.figure.items) || [];
+    const near = (a, b, e = 1e-6) => Math.abs(a - b) < e, gcd = (a, b) => b ? gcd(b, a % b) : a;
+    const area = pts => Math.abs(pts.reduce((s, a, i) => s + G.cross(a, pts[(i + 1) % pts.length]), 0)) / 2;
+    const tag = g => items.find(i => i.tag === g), all = g => items.filter(i => i.tag === g);
+    const strip = c => c.htmlText.replace(/^.\s*/, '');
+    const cor = choices.find(c => c.isCorrect);
+    if (choices.length !== 5 || choices.filter(c => c.isCorrect).length !== 1 || new Set(choices.map(c => Math.round(c.value * 1e6))).size !== 5) return false;
+    if (!near(cor.value, q.correctAnswer * (q.title === '面積比C' && q.unitSuffix ? 1 : 1), 1e-6)) return false;
+    const isRatio = choices.every(c => /^.\s*\d+：\d+$/.test(c.htmlText));
+    if (!isRatio && !choices.every((c, i, a) => i === 0 || c.value > a[i - 1].value)) return false;
+    if (isRatio) { const ks = choices.map(c => { const m = strip(c).match(/(\d+)：(\d+)/); return +m[1] * 1000 + +m[2]; }); if (!ks.every((k, i) => i === 0 || k > ks[i - 1])) return false; }
+    if (!Array.isArray(q.steps) || q.steps.length < 2) return false;
+    if (![...choices.map(c => c.htmlText), t, q.prompt, ...q.steps].every(s => [...s.matchAll(/\{\{(\d*)(?:√\d+)?\/(\d+)\}\}/g)].every(m => gcd(num(m[1] || 1), num(m[2])) === 1))) return false;
+    const key = q.title; u28Pos[key] = u28Pos[key] || [0, 0, 0, 0, 0]; u28Pos[key][choices.indexOf(cor)]++;
+    const ratioOf = c => { const m = strip(c).match(/^(\d+)：(\d+)$/); return m ? [num(m[1]), num(m[2])] : null; };
+    if (q.title === '面積の加減') {
+        const T = [tag('t1'), tag('t2')]; if (!T[0] || !T[1]) return false;
+        const A = T[0].pts, B = T[1].pts;
+        if (!all('v').length || !all('v').every(d => Number.isInteger(d.p[0]) && Number.isInteger(d.p[1]))) return false;
+        const inTri = (p, tr) => { const s = tr.map((a, i) => G.cross(G.sub(tr[(i + 1) % 3], a), G.sub(p, a))); return s.every(v => v >= -1e-12) || s.every(v => v <= 1e-12); };
+        let cnt = 0; const N = 40;
+        for (let i = 0; i < 7 * N; i++) for (let j = 0; j < 7 * N; j++) { const p = [(i + .5) / N, (j + .5) / N]; if (inTri(p, A) || inTri(p, B)) cnt++; }
+        const est = cnt / (N * N);
+        if (Math.abs(est - q.correctAnswer) > 0.3) return false;
+        return choices.every(c => /^\d+cm²$/.test(strip(c)));
+    }
+    if (q.title === '面積比A') {
+        const rect = tag('rect').pts, n = num(t.match(/(\d+) 等分/)[1]), W = Math.max(...rect.map(p => p[0])) - Math.min(...rect.map(p => p[0])), H = Math.max(...rect.map(p => p[1])) - Math.min(...rect.map(p => p[1]));
+        if (all('strip').length !== n - 1) return false;
+        const diag = tag('diag'), B = rect[1], D = rect[3];
+        if (!(near(G.len(G.sub(diag.a, B)), 0) || near(G.len(G.sub(diag.b, B)), 0))) return false;
+        const a = tag('ア'), b = tag('イ');
+        const x0 = Math.min(...rect.map(p => p[0])), y0 = Math.min(...rect.map(p => p[1]));
+        const ok = pts => pts.every(p => { const fx = (p[0] - x0) / (W / n), onStrip = near(fx, Math.round(fx), 1e-6); const onDiag = near(G.cross(G.sub(D, B), G.sub(p, B)), 0, 1e-6); const onBound = near(p[1], y0) || near(p[1], y0 + H) || near(p[0], x0) || near(p[0], x0 + W); return onStrip && (onDiag || onBound); });
+        if (!ok(a.pts) || !ok(b.pts)) return false;
+        const r = area(a.pts) / area(b.pts);
+        if (!near(r, q.correctAnswer, 1e-9)) return false;
+        const shapeN = (s) => t.includes(s + 'ア') ? [s, 'ア'] : null;
+        const wa = t.match(/(三角形|台形)ア/), wi = t.match(/(三角形|台形)イ/); if (!wa || !wi) return false;
+        if ((wa[1] === '三角形') !== (a.pts.length === 3) || (wi[1] === '三角形') !== (b.pts.length === 3)) return false;
+        const rc = ratioOf(cor); if (!rc || gcd(rc[0], rc[1]) !== 1 || !near(rc[0] / rc[1], r, 1e-9)) return false;
+        return choices.every(c => ratioOf(c));
+    }
+    if (q.title === '四角形の辺の長さ') {
+        const d = num((t.match(/より (\d+)cm 長い/) || [0, 0])[1]), k = num((t.match(/の (\d+) 倍/) || [0, 0])[1]), e = num(t.match(/それぞれ (\d+)cm ずつ/)[1]), dl = num(t.match(/(\d+)cm² (増え|減っ)/)[1]), sg = /長く/.test(t) ? 1 : -1;
+        if (/増え/.test(t) !== (sg === 1)) return false;
+        const sols = [];
+        for (let w = 1; w <= 200; w++) { const l = d ? w + d : k * w, w2 = w + sg * e, l2 = l + sg * e; if (w2 <= 0 || l2 <= 0) continue; if (sg * (w2 * l2 - w * l) === dl) sols.push(w * l); }
+        return sols.length === 1 && sols[0] === q.correctAnswer && choices.every(c => /^\d+cm²$/.test(strip(c)));
+    }
+    if (q.title === '面積比B') {
+        const A = tag('A').pts, B = tag('B').pts, C = tag('C').pts, a = A[1][0] - A[0][0], b = B[1][0] - B[0][0], S = A[0][0] + a + b;
+        if (!near(area(A), a * a) || !near(area(B), b * b) || !near(area(C) + area(A) + area(B), (a + b) ** 2)) return false;
+        const m = t.match(/C の面積は (?:A|B) の面積の (.+?) 倍/); const Ka = (m && m[1]);
+        if (/A の1辺の長さは (\d+)m/.test(t) && num(t.match(/A の1辺の長さは (\d+)m/)[1]) !== a) return false;
+        const fr = s => { const f = s.match(/^\{\{(\d+)\/(\d+)\}\}$/); return f ? num(f[1]) / num(f[2]) : num(s); };
+        const val = c => { const mm = strip(c).match(/^(.+?)倍$/); return mm ? fr(mm[1]) : NaN; };
+        if (/B の1辺の長さは何 m/.test(t)) { if (!near(q.correctAnswer, b)) return false; if (!near(area(C), num(Ka) * a * a)) return false; return true; }
+        if (/C の面積は A の面積の/.test(t.split('。')[0] + t.split('。')[1] ? t : t)) { if (/A の面積は?の/.test('')) return false; }
+        if (/C の面積は A の面積の \d+ 倍/.test(t)) { if (!near(area(C) / area(A), num(Ka))) return false; if (!/C の面積は B の面積の何倍か/.test(t)) return false; return near(area(C) / area(B), q.correctAnswer) && near(val(cor), area(C) / area(B)) && choices.every(c => !isNaN(val(c))); }
+        if (/C の面積は B の面積の/.test(t) && /A の面積の何倍か/.test(t)) { if (!near(area(C) / area(B), fr(Ka))) return false; return near(area(C) / area(A), q.correctAnswer) && near(val(cor), area(C) / area(A)) && choices.every(c => !isNaN(val(c))); }
+        return false;
+    }
+    if (q.title === '面積比C') {
+        const s = num(t.match(/1辺の長さが (\d+)cm/)[1]), v = num(t.match(/毎秒 (\d+)cm/)[1]), V = tag('hex').pts, GH = tag('ghi').pts;
+        for (let i = 0; i < 6; i++) if (!near(G.len(G.sub(V[i], V[(i + 1) % 6])), s, 1e-9)) return false;
+        const sgn = V.reduce((z, a, i) => z + G.cross(a, V[(i + 1) % 6]), 0); if (sgn >= 0) return false;       // 時計回り（y上向き）
+        const mid = (i) => G.lerp(V[i], V[(i + 1) % 6], .5); [1, 3, 5].forEach((i, j) => { if (G.len(G.sub(mid(i), GH[j])) > 1e-9) return; });
+        for (let j = 0; j < 3; j++) if (G.len(G.sub(mid(2 * j + 1), GH[j])) > 1e-9) return false;
+        const at = d => { d = ((d % (6 * s)) + 6 * s) % (6 * s); const k = Math.floor(d / s + 1e-12), f = d - k * s; return G.lerp(V[k % 6], V[(k + 1) % 6], f / s); };
+        const clip = (S, Cc) => { const ccw = P => G.cross(G.sub(P[1], P[0]), G.sub(P[2], P[0])) > 0 ? P : [P[0], P[2], P[1]]; let out = ccw(S); const C2 = ccw(Cc);
+            for (let i = 0; i < 3; i++) { const a = C2[i], b = C2[(i + 1) % 3], side = p => G.cross(G.sub(b, a), G.sub(p, a)); const inp = out; out = [];
+                inp.forEach((p, j) => { const q2 = inp[(j + 1) % inp.length], sp = side(p), sq = side(q2); if (sp >= -1e-12) out.push(p); if ((sp > 1e-12 && sq < -1e-12) || (sp < -1e-12 && sq > 1e-12)) out.push(G.lerp(p, q2, sp / (sp - sq))); }); if (!out.length) return 0; }
+            return out.length < 3 ? 0 : area(out); };
+        const ov = tt => clip([0, 2, 4].map(i => at(s * i + v * tt)), GH);
+        const ts = [...t.matchAll(/(\d+) 秒後/g)].map(m => num(m[1])), hexA = 3 * Math.sqrt(3) / 2 * s * s;
+        if (/（\d+ 秒後：\d+ 秒後）/.test(t)) { const [t1, t2] = [num(t.match(/（(\d+) 秒後：/)[1]), num(t.match(/：(\d+) 秒後）/)[1])]; const r = ov(t1) / ov(t2); const rc = ratioOf(cor); return near(r, q.correctAnswer, 1e-9) && rc && gcd(rc[0], rc[1]) === 1 && near(rc[0] / rc[1], r, 1e-9) && choices.every(c => ratioOf(c)); }
+        const t1 = ts[0];
+        if (/正六角形 ABCDEF の面積の比/.test(t)) { const r = ov(t1) / hexA; const rc = ratioOf(cor); return near(r, q.correctAnswer, 1e-9) && rc && gcd(rc[0], rc[1]) === 1 && near(rc[0] / rc[1], r, 1e-9) && choices.every(c => ratioOf(c)); }
+        return near(ov(t1), q.correctAnswer, 1e-9);
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1516,6 +1603,14 @@ for (const u of R.UnitRegistry.list()) {
         if (ch.length !== 5 || ch.filter(c => c.isCorrect).length !== 1) note('選択肢が5個/正解1つでない', q.title);
         seen.add(q.text + q.prompt);
         if (u.id === 'u10' && !checkU10(q, ch)) note('u10: 別解法と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
+        if (u.id === 'u28' && process.env.MUT28) {     // 変異テスト: 検査が壊れた問題を見逃さないか
+            const m = process.env.MUT28, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'fig') { if (!q.figure) continue; const pl = q.figure.items.filter(x => x.k === 'poly' && x.tag !== 'frame' && x.tag !== 'hex' && x.tag !== 'rect' && x.tag !== 'ghi' && x.tag !== 'outline'); if (!pl.length) continue; const pp = pl[0].pts[0]; pp[0] += 1; pp[1] += 0.5; }
+            else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
+            if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
+        }
+        if (u.id === 'u28' && !checkU28(q, ch)) note('u28: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u27' && !checkU27(q, ch)) note('u27: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u26' && !checkU26(q, ch)) note('u26: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u25' && !checkU25(q, ch)) note('u25: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
@@ -1552,5 +1647,6 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (u28Pos && Object.keys(u28Pos).length) console.log('u28 正解位置(①〜⑤):', JSON.stringify(u28Pos));
 console.log(`\n問題のある単元(種類のべ): ${totalBad}`);
 process.exit(totalBad ? 1 : 0);
