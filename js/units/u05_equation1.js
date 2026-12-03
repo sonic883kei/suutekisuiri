@@ -2,8 +2,8 @@
  * u05_equation1.js  —  ⑤ 一次方程式
  * 4パターン（過去問の型）:
  *   Lv.1 [＝]の関係     … A・Bの貯金（Aは一定額を数か月ごと、Bは初めの貯金と同額を毎月）→ Aの初めの貯金額（2007 刑務官）
- *   Lv.2 相当算         … 仕入れた数の a/b が売れ、翌日に1日目に売れた数の c/d が売れ、R 個残った → 仕入れた数（2007 刑務官）
- *   Lv.3 全体数の分割・A … 「d1人に1人は〜、d2人に1人は〜」の合計が T 人 → 全体の人数（2010 海上保安学校）
+ *   Lv.2 相当算・A         … 仕入れた数の a/b が売れ、翌日に1日目に売れた数の c/d が売れ、R 個残った → 仕入れた数（2007 刑務官）
+ *   Lv.3 全体数の分割 … 「d1人に1人は〜、d2人に1人は〜」の合計が T 人 → 全体の人数（2010 海上保安学校）
  *   Lv.4 相当算・B      … 1日目に全体の p/a より x 多く、2日目に残りの q/b より y 多く読み、未読が全体の u/c → 全ページ数（2009 東京都Ⅲ類）
  * 相当算の分数はすべて既約分数。問題文・解説では {{分子/分母}} と書くと画面で縦書きの分数になる（core.js の Fr / renderRich）。
  * generate(level): level が 1〜4ならそのパターン、それ以外は4パターンからランダム。
@@ -56,7 +56,7 @@ function eqSavings() {
     };
 }
 
-// ---- Lv.2 相当算（売れた割合から仕入れた数を求める）----
+// ---- Lv.2 相当算・A（売れた割合から仕入れた数を求める）----
 function eqFractionSold() {
     const items = [['洗剤', '個'], ['石けん', '個'], ['ノート', '冊'], ['缶詰', '個'], ['タオル', '枚'], ['電池', '個']];
     const dens = [3, 4, 5, 6, 7, 8, 9, 10, 12];
@@ -81,7 +81,7 @@ function eqFractionSold() {
     const { a, b, c, d, f1, g, f2, sold, rem, n } = q, R = n * rem.n / rem.d;
     const [item, ctr] = getRandomChoice(items);
     return {
-        unit: '⑤ 一次方程式', title: '相当算',
+        unit: '⑤ 一次方程式', title: '相当算・A',
         text: `ある店で${item}を仕入れ、1 日目は仕入れた数の${Fr.str(f1)}が売れた。翌日には 1 日目に売れた数の${Fr.str(g)}が売れたが、まだ ${R} ${ctr}残っていた。`,
         prompt: `仕入れた${item}の数はいくつか。`,
         correctAnswer: n, unitSuffix: ctr, step: Math.max(5, Math.round(n * 0.1 / 5) * 5),
@@ -95,7 +95,7 @@ function eqFractionSold() {
     };
 }
 
-// ---- Lv.3 全体数の分割・A（d人に1人は〜）----
+// ---- Lv.3 全体数の分割（d人に1人は〜）----
 function eqSplitTotal() {
     const regions = ['ヨーロッパ', 'アジア', 'アメリカ', 'アフリカ', 'オセアニア'];
     const kanji = { 3: '三つ', 4: '四つ' };
@@ -117,7 +117,7 @@ function eqSplitTotal() {
     const clauses = pool.map((dn, i) => `${dn} 人に 1 人は${names[i]}から`).join('、');
     const common = pool.map(dn => L / dn);
     return {
-        unit: '⑤ 一次方程式', title: '全体数の分割・A',
+        unit: '⑤ 一次方程式', title: '全体数の分割',
         text: `ある国際スポーツ大会に参加した選手についてみると、${clauses}の参加者であり、これら${kanji[cnt]}の地域からの参加者は合計で ${T} 人であった。`,
         prompt: 'この大会に参加した選手は全体で何人か。',
         correctAnswer: N, unitSuffix: '人', step: 10,
