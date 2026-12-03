@@ -1,9 +1,9 @@
 /**
  * u11_clock.js  —  ⑪ 時計算
  * 3パターン（過去問の型）:
- *   Lv.1 指定された時刻（所要時間）・A … 長針と短針が重なってから、次に重なるまでの時間（2012 大阪府公立義務教育諸学校事務）
- *   Lv.2 指定された時刻・A           … なす角度が θ° になる時刻のうち、1回目／2回目（2009 海上保安学校・入国警備官・皇宮護衛官）
- *   Lv.3 線対称な針・B               … 長針と短針が文字盤の 12 と 6 を結ぶ線について左右対称になる時刻（2004 特別区Ⅰ類）
+ *   Lv.1 指定された時刻（所要時間） … 長針と短針が重なってから、次に重なるまでの時間（2012 大阪府公立義務教育諸学校事務）
+ *   Lv.2 指定された時刻           … なす角度が θ° になる時刻のうち、1回目／2回目（2009 海上保安学校・入国警備官・皇宮護衛官）
+ *   Lv.3 線対称な針               … 長針と短針が文字盤の 12 と 6 を結ぶ線について左右対称になる時刻（2004 特別区Ⅰ類）
  * 答えは帯分数（分母は Lv.1・2 が 11、Lv.3 が 13）。選択肢は帯分数で、問題文・解説の分数は {{分子/分母}} 記法（画面では縦書き分数）。
  * 【見分け方】 Lv.1・2（分母 11）では「整数部分の1の位 ＋ 分子 ＝ 10」になる選択肢が正解。この見分け方は解説に表示する。
  *   理由: 分が 60k÷11 の形になるため。Lv.3 は分母が 13 なので当てはまらない（解説でもそう案内する）。
@@ -32,7 +32,7 @@ function clockPick(correct, pool, text) {
     return [correct, ...picked].sort(clockSort).map((c, i) => ({ value: key(c), label: clockLabels[i], htmlText: `${clockLabels[i]} ${text(c)}`, isCorrect: c === correct }));
 }
 
-// ---- Lv.1 指定された時刻（所要時間）・A ----
+// ---- Lv.1 指定された時刻（所要時間） ----
 function clockOverlapDuration() {
     const n = getRandomChoice([1, 1, 1, 2, 3]), h1 = getRandomInt(1, 10 - n), h2 = h1 + n, ap = getRandomChoice(['午前', '午後']);
     const a = Math.floor(720 * n / 11), r = (720 * n) % 11, correct = { a, r };
@@ -40,7 +40,7 @@ function clockOverlapDuration() {
     for (let da = -1; da <= 1; da++) for (let rr = 1; rr <= 10; rr++) if (a + da > 0 && Math.abs(rr - r) <= 5 && !clockRule(a + da, rr)) pool.push({ a: a + da, r: rr });   // 誤答は「1の位＋分子＝10」を満たさないものだけ
     const customChoices = clockPick(correct, pool, c => `${clockMixed(c.a, c.r, 11)} 分`);
     return {
-        unit: '⑪ 時計算', title: '指定された時刻（所要時間）・A',
+        unit: '⑪ 時計算', title: '指定された時刻（所要時間）',
         text: `時計の長針と短針が、${ap}${h1}時と${ap}${h1 + 1}時の間で重なり合ってから、${ap}${h2}時と${ap}${h2 + 1}時の間で${n === 1 ? '再び' : ''}重なり合う。`,
         prompt: 'この間の時間は何分か。',
         correctAnswer: a + r / 11, mixed: { a, r, den: 11 }, customChoices,
@@ -53,7 +53,7 @@ function clockOverlapDuration() {
     };
 }
 
-// ---- Lv.2 指定された時刻・A（なす角度が θ° になる時刻）----
+// ---- Lv.2 指定された時刻（なす角度が θ° になる時刻）----
 function clockAngleTime() {
     let q = null;
     for (let i = 0; i < 5000 && !q; i++) {
@@ -72,7 +72,7 @@ function clockAngleTime() {
     for (let k = 0; k < 5; k++) pool.push({ a, r: start + k });                       // 例題と同じ: 整数部分は同じで分子だけが違う5択
     const customChoices = clockPick(correct, pool, c => `${h}時${clockMixed(c.a, c.r, 11)}分`);
     return {
-        unit: '⑪ 時計算', title: '指定された時刻・A',
+        unit: '⑪ 時計算', title: '指定された時刻',
         text: `時計の長針と短針がなす角度が ${th}° となる時刻は ${h} 時台には 2 回ある。`,
         prompt: `${ord} 回目に ${th}° となるのはいつか。`,
         correctAnswer: a + r / 11, mixed: { a, r, den: 11 }, customChoices,
@@ -86,7 +86,7 @@ function clockAngleTime() {
     };
 }
 
-// ---- Lv.3 線対称な針・B（12 と 6 を結ぶ線について左右対称）----
+// ---- Lv.3 線対称な針（12 と 6 を結ぶ線について左右対称）----
 function clockSymmetric() {
     const h = getRandomInt(1, 11), N = 720 - 60 * h, a = Math.floor(N / 13), r = N % 13, correct = { a, r };
     const base = r % 3, pool = [];
@@ -96,7 +96,7 @@ function clockSymmetric() {
     const ordered = [...shuffleArray(same), ...shuffleArray(other)].slice(0, 4);
     const customChoices = [correct, ...ordered].sort(clockSort).map((c, i) => ({ value: `${c.a}|${c.r}`, label: clockLabels[i], htmlText: `${clockLabels[i]} ${h}時${clockMixed(c.a, c.r, 13)}分`, isCorrect: c === correct }));
     return {
-        unit: '⑪ 時計算', title: '線対称な針・B',
+        unit: '⑪ 時計算', title: '線対称な針',
         text: h === 6
             ? '6 時から 7 時の間で、時計の長針と短針の位置が文字盤の 6 の目盛りを挟んで左右対称になる。'
             : `${h} 時から ${h + 1} 時の間で、時計の長針と短針の位置が、文字盤の 12 と 6 を結ぶ線について左右対称になる。`,
