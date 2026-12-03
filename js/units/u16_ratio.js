@@ -1,19 +1,20 @@
 /**
  * u16_ratio.js  —  ⑯ 比と割合
- * 5パターン（過去問の型）:
+ * 6パターン（過去問の型）:
  *   Lv.1 連比                         … AとBの比・BとCの比、Aの金額 → 全体の金額
  *   Lv.2 比と割合で表された情報の整理    … 男女比・職種比・技術職の男女比、総数 → 事務職の女性（男性）の人数（2015 大阪府公立義務教育諸学校事務）
  *   Lv.3 倍数算                       … 2回の調査で比が変わり、人数が増減 → 1回目の人数（2012 東京都Ⅲ類）
  *   Lv.4 項目別整理・B                 … 「旅行」と回答した者・女子の割合（分数）→ 男子の割合（2007 国家Ⅲ種）
  *   Lv.5 比と割合からの推定・B          … 印をつけた魚の再捕獲から全体の数を推定（2011 海上保安学校 特別募集）
+ *   Lv.6 4つの連比                   … A:B・B:C・C:D の3つの比と「DとAの差」→ B と D の値の組
  * いずれも「答えが整数（Lv.4 は既約分数、Lv.5 は千の位のおよその数）になる条件」から逆算して数値を抽選する。分数は既約分数（{{分子/分母}} 記法 → 縦書き分数）。
- * generate(level): level が 1〜5 ならそのパターン、それ以外は5パターンからランダム。
+ * generate(level): level が 1〜6 ならそのパターン、それ以外は6パターンからランダム。
  */
 UnitRegistry.register({
     id: 'u16', name: '⑯ 比と割合', chap: 1,
     generate(level) {
-        const lv = [1, 2, 3, 4, 5].includes(parseInt(level)) ? parseInt(level) : getRandomInt(1, 5);
-        return [ratioChain, ratioOrganize, ratioMultiple, ratioItems, ratioEstimate][lv - 1]();
+        const lv = [1, 2, 3, 4, 5, 6].includes(parseInt(level)) ? parseInt(level) : getRandomInt(1, 6);
+        return [ratioChain, ratioOrganize, ratioMultiple, ratioItems, ratioEstimate, ratioChain4][lv - 1]();
     }
 });
 
@@ -167,6 +168,47 @@ function ratioEstimate() {
             `全体の数を N とすると、${a} ÷ N ＝ ${c} ÷ ${b}`,
             `N ＝ ${a} × ${b} ÷ ${c} ＝ ${(a * b).toLocaleString()} ÷ ${c} ＝ 約 ${Math.round(est).toLocaleString()}`,
             `およそ ${ans.toLocaleString()} ${ctr}と推定される`
+        ]
+    };
+}
+
+// ---- Lv.6 4つの連比 ----
+function ratioChain4() {
+    let q = null;
+    for (let i = 0; i < 50000 && !q; i++) {
+        const [a, b] = ratioPair(9), [c, d] = ratioPair(9), [e, f] = ratioPair(9), L1 = ratioLcm(b, c);
+        const A1 = a * L1 / b, B1 = L1, C1 = d * L1 / c, L2 = ratioLcm(C1, e), m = L2 / C1;
+        let A = A1 * m, B = B1 * m, C = L2, D = f * L2 / e;
+        const g = Fr.gcd(Fr.gcd(A, B), Fr.gcd(C, D)); A /= g; B /= g; C /= g; D /= g;
+        const diff = Math.abs(D - A), k = getRandomInt(2, 9);
+        if (diff === 0 || Math.max(A, B, C, D) > 70 || new Set([A, B, C, D]).size < 4) continue;
+        q = { a, b, c, d, e, f, L1, L2, A, B, C, D, g, diff, k };
+    }
+    if (!q) q = { a: 2, b: 3, c: 4, d: 5, e: 5, f: 7, L1: 12, L2: 15, A: 8, B: 12, C: 15, D: 21, g: 1, diff: 13, k: 2 };
+    const { a, b, c, d, e, f, L1, L2, A, B, C, D, g, diff, k } = q, bAns = B * k, dAns = D * k;
+    // 選択肢: (B, D) の組。正解を含む5組。誤答は倍率のずれ（k±）や、比の数をそのまま使った場合など
+    const cand = [[B * (k + 1), D * (k + 1)], [B * (k - 1), D * (k - 1)], [B * (k + 2), D * (k + 2)], [B * (k - 2), D * (k - 2)], [B * k, D * (k + 1)], [B * (k + 1), D * k], [B * k, D * (k - 1)], [B * (k - 1), D * k], [A * k, D * k], [B * k, C * k], [D * k, B * k], [B * (k + 3), D * (k + 3)], [B * k, (D + 1) * k], [(B + 1) * k, D * k], [(B - 1) * k, D * k]].filter(pr => pr[0] > 0 && pr[1] > 0 && !(pr[0] === bAns && pr[1] === dAns));
+    const target = getRandomInt(0, 4);
+    let all = null;
+    for (let t = 0; t < 400 && !all; t++) {                       // 正解が目標位置（①〜⑤）に来る組合せを抽選
+        const pairs = new Map([[`${bAns},${dAns}`, [bAns, dAns]]]);
+        shuffleArray(cand).forEach(pr => { if (pairs.size < 5) pairs.set(`${pr[0]},${pr[1]}`, pr); });
+        const arr = [...pairs.values()].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+        if (pairs.size === 5 && arr.findIndex(v => v[0] === bAns && v[1] === dAns) === target) all = arr;
+    }
+    if (!all) all = [[bAns, dAns]].concat(cand.slice(0, 4)).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const customChoices = all.map((v, i) => ({ value: v[0] * 10000 + v[1], label: ratioLabels[i], htmlText: `${ratioLabels[i]} B＝${v[0]}、D＝${v[1]}`, isCorrect: v[0] === bAns && v[1] === dAns }));
+    const hi = D > A ? 'D' : 'A', lo = D > A ? 'A' : 'D';
+    return {
+        unit: '⑯ 比と割合', title: '4つの連比',
+        text: `4つの数量A、B、C、D があり、A : B ＝ ${a} : ${b}、B : C ＝ ${c} : ${d}、C : D ＝ ${e} : ${f} である。DとAの差が ${diff * k} である。`,
+        prompt: 'このとき、B、Dの値の組合せとして正しいのはどれか。',
+        correctAnswer: bAns * 10000 + dAns, customChoices,
+        steps: [
+            `B をそろえる。A : B ＝ ${a} : ${b}、B : C ＝ ${c} : ${d} の B は ${b} と ${c} なので、最小公倍数 ${L1} にそろえて A : B : C ＝ ${a * L1 / b} : ${L1} : ${d * L1 / c}`,
+            `次に C をそろえる。C : D ＝ ${e} : ${f} の C は ${e}、上の C は ${d * L1 / c} なので、最小公倍数 ${L2} にそろえる。A : B : C : D ＝ ${a * L1 / b * L2 / (d * L1 / c)} : ${L1 * L2 / (d * L1 / c)} : ${L2} : ${f * L2 / e}${g === 1 ? '' : ` ＝ ${A} : ${B} : ${C} : ${D}（${g} で約分）`}`,
+            `${hi} − ${lo} の比の差は ${Math.max(A, D)} − ${Math.min(A, D)} ＝ ${diff}。これが ${diff * k} にあたるので、比の 1 は ${diff * k} ÷ ${diff} ＝ ${k}`,
+            `B ＝ ${B} × ${k} ＝ ${bAns}、D ＝ ${D} × ${k} ＝ ${dAns}（A ＝ ${A * k}、C ＝ ${C * k}）`
         ]
     };
 }

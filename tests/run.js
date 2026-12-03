@@ -669,6 +669,15 @@ function checkU16(q, choices) {
         for (const c of choices) { const mm = c.htmlText.match(/\{\{(\d+)\/(\d+)\}\}/); if (!mm) return false; const same = Number(mm[1]) === exp[0] && Number(mm[2]) === exp[1]; if (same !== c.isCorrect) return false; if (Fr.gcd(Number(mm[1]), Number(mm[2])) !== 1) return false; if (c.isCorrect) ok++; }
         return ok === 1 && choices.length === 5 && q.fraction.n === exp[0] && q.fraction.d === exp[1];
     }
+    if (q.title === '4つの連比') {
+        m = t.match(/A : B ＝ (\d+) : (\d+)、B : C ＝ (\d+) : (\d+)、C : D ＝ (\d+) : (\d+) である。DとAの差が (\d+) である。/); if (!m) return false;
+        const [a, b, c, d, e, f, df] = m.slice(1).map(num), sols = [];
+        for (let B = 1; B <= 3000; B++) { const A = a * B / b, C = d * B / c, D = f * C / e; if (![A, C, D].every(Number.isInteger)) continue; if (Math.abs(D - A) === df) sols.push([B, D]); }
+        if (sols.length !== 1) return false;
+        let ok = 0; const seen = new Set();
+        for (const ch of choices) { const mm = ch.htmlText.match(/B＝(\d+)、D＝(\d+)/); if (!mm) return false; const key = mm[1] + ',' + mm[2]; if (seen.has(key)) return false; seen.add(key); const same = Number(mm[1]) === sols[0][0] && Number(mm[2]) === sols[0][1]; if (same !== ch.isCorrect) return false; if (same) ok++; }
+        return ok === 1 && choices.length === 5 && q.correctAnswer === sols[0][0] * 10000 + sols[0][1];
+    }
     m = t.match(/\S+ (\d+) \S+をすくい上げ、1 \S+ずつ印.*?再び\S+ (\d+) \S+をすくい上げ.*?、(\d+) \S+に印がついていた/s); if (!m) return false;
     const [a, b, c] = m.slice(1).map(num), est = a * b / c, vals = choices.map(x => x.value);
     const nearest = vals.reduce((best, v) => (Math.abs(v - est) < Math.abs(best - est) ? v : best), vals[0]);       // 推定値にいちばん近い選択肢
