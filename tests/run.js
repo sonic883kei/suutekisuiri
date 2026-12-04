@@ -1591,6 +1591,94 @@ function checkU28(q, choices) {
     return false;
 }
 
+// ㉙ 立体: 問題文の数値と図の座標だけから、別の方法（総当たり・体積の積分的計算・数値最小化）で解き直して照合する
+const u29Pos = {};
+function checkU29(q, choices) {
+    const G = R.Geom, num = Number, t = q.text, items = (q.figure && q.figure.items) || [], near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+    const tag = g => items.find(i => i.tag === g), all = g => items.filter(i => i.tag === g);
+    const cor = choices.find(c => c.isCorrect), strip = c => c.htmlText.replace(/^.\s*/, '');
+    if (choices.length !== 5 || choices.filter(c => c.isCorrect).length !== 1 || new Set(choices.map(c => Math.round(c.value * 1e6))).size !== 5) return false;
+    if (!near(cor.value, q.correctAnswer, 1e-9) || !choices.every((c, i, a) => i === 0 || c.value > a[i - 1].value)) return false;
+    if (!Array.isArray(q.steps) || q.steps.length < 3) return false;
+    u29Pos[q.title] = u29Pos[q.title] || [0, 0, 0, 0, 0]; u29Pos[q.title][choices.indexOf(cor)]++;
+    const cm = (v, u) => num(v) * (u === 'm' ? 100 : 1);
+    if (q.title === '体積') {
+        const m = t.match(/半径 (\d+)(m|cm)、深さ (\d+)(m|cm) の円柱.*?深さ (\d+)cm のところ.*?半径 (\d+)cm の鉄の球/); if (!m) return false;
+        const Rr = cm(m[1], m[2]), Hh = cm(m[3], m[4]), h = num(m[5]), r = num(m[6]);
+        const rim = tag('rim'), wt = tag('water'); if (!near(rim.rx, Rr) || !near(rim.c[1], Hh) || !near(wt.c[1], h) || !near(wt.rx, Rr)) return false;
+        const spare = Math.PI * Rr * Rr * (Hh - h), ball = 4 / 3 * Math.PI * r ** 3; let n = 0, used = 0;
+        while (used + ball <= spare) { used += ball; n++; }
+        return n + 1 === q.correctAnswer && choices.every(c => /^\d+ 個$/.test(strip(c)));
+    }
+    if (q.title === '表面積') {
+        const ext = (g, k) => { const v = tag(g).pts.map(p => p[k]); return Math.max(...v) - Math.min(...v); };
+        const w1 = ext('lowFront', 0), h1 = ext('lowFront', 1), d1 = ext('lowRight', 0) / 0.43, w2 = ext('upFront', 0), h2 = ext('upFront', 1), d2 = ext('upRight', 0) / 0.43;
+        if (![w1, h1, d1, w2, h2, d2].every(v => near(v, Math.round(v), 1e-6))) return false;
+        const [W1, H1, D1, W2, H2, D2] = [w1, h1, d1, w2, h2, d2].map(Math.round);
+        const Pj = (x, y, z) => [x + 0.43 * y, z + 0.28 * y], cc = (g, exp) => tag(g).pts.length === exp.length && exp.every((e, i) => near(tag(g).pts[i][0], e[0], 1e-9) && near(tag(g).pts[i][1], e[1], 1e-9));
+        if (!cc('lowFront', [Pj(0, 0, 0), Pj(W1, 0, 0), Pj(W1, 0, H1), Pj(0, 0, H1)]) || !cc('lowRight', [Pj(W1, 0, 0), Pj(W1, D1, 0), Pj(W1, D1, H1), Pj(W1, 0, H1)])) return false;
+        if (!cc('upFront', [Pj(0, D1 - D2, H1), Pj(W2, D1 - D2, H1), Pj(W2, D1 - D2, H1 + H2), Pj(0, D1 - D2, H1 + H2)]) || !cc('upRight', [Pj(W2, D1 - D2, H1), Pj(W2, D1, H1), Pj(W2, D1, H1 + H2), Pj(W2, D1 - D2, H1 + H2)])) return false;
+        if (!cc('lowTop', [Pj(0, 0, H1), Pj(W1, 0, H1), Pj(W1, D1, H1), Pj(W2, D1, H1), Pj(W2, D1 - D2, H1), Pj(0, D1 - D2, H1)]) || !cc('upTop', [Pj(0, D1 - D2, H1 + H2), Pj(W2, D1 - D2, H1 + H2), Pj(W2, D1, H1 + H2), Pj(0, D1, H1 + H2)])) return false;
+        if (!near(ext('lowRight', 1), H1 + 0.28 * D1, 1e-6) || !near(ext('upRight', 1), H2 + 0.28 * D2, 1e-6)) return false;
+        const uf = tag('upFront').pts[0]; if (!near(uf[0], 0.43 * (D1 - D2), 1e-6) || !near(uf[1], H1 + 0.28 * (D1 - D2), 1e-6)) return false;     // 上の直方体は左奥にそろえて置く
+        const occ = (x, y, z) => (x >= 0 && x < W1 && y >= 0 && y < D1 && z >= 0 && z < H1) || (x >= 0 && x < W2 && y >= D1 - D2 && y < D1 && z >= H1 && z < H1 + H2);
+        let area = 0; const lim = [W1 + 1, D1 + 1, H1 + H2 + 1];
+        for (let x = -1; x <= lim[0]; x++) for (let y = -1; y <= lim[1]; y++) for (let z = -1; z <= lim[2]; z++) if (occ(x, y, z)) [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach(d => { if (!occ(x + d[0], y + d[1], z + d[2])) area++; });
+        const labs = all('dim').map(l => num(l.s)).sort((a, b) => a - b), want = [W1, H1, D1, W2, H2, D2].sort((a, b) => a - b);
+        return area === q.correctAnswer && labs.join() === want.join();
+    }
+    if (q.title === '体積比') {
+        const m = t.match(/(\d) つの平面.*?高さの等しい(.+?)に分けた。このとき(.+?)の体積が (\d+)cm³ であったとすると、(.+?)の体積はいくらか/); if (!m) return false;
+        const names = m[2].split('、'), n = names.length, idx = nm => names.indexOf(nm) + 1; if (n !== num(m[1]) + 1) return false;
+        const Hc = items.find(i => i.k === 'seg').a[1], cone = i => { const e = tag('pl' + i); return Math.PI / 3 * e.rx ** 2 * (Hc - e.c[1]); };
+        for (let i = 1; i <= n; i++) if (!near(tag('pl' + i).c[1], Hc * (1 - i / n), 1e-9)) return false;       // 高さの等分
+        for (let i = 1; i <= n; i++) if (!near(tag('pl' + i).rx / (Hc - tag('pl' + i).c[1]), tag('pl1').rx / (Hc - tag('pl1').c[1]), 1e-9) || !near(tag('pl' + i).ry, 0.28 * tag('pl' + i).rx, 1e-9)) return false;     // 円錐の断面（相似）
+        const vol = i => cone(i) - (i > 1 ? cone(i - 1) : 0), g = idx(m[3]), a = idx(m[5]); if (g < 1 || a < 1 || g === a) return false;
+        const ans = num(m[4]) * vol(a) / vol(g);
+        return near(ans, q.correctAnswer, 1e-6) && Number.isInteger(Math.round(ans)) && choices.every(c => /^\d+cm³$/.test(strip(c)));
+    }
+    if (q.title === '展開図（円錐）A') {
+        const l = num(t.match(/半径OAが (\d+)cm/)[1]), sh = tag('shade').pts, circ = items.find(i => i.k === 'circ'); if (!near(circ.r, l)) return false;
+        if (!near(sh[0][0], 0, 1e-9) || !near(sh[0][1], 0, 1e-9) || !sh.slice(1).every(p => near(Math.hypot(p[0], p[1]), l, 1e-6))) return false;
+        let sweep = 0; for (let i = 1; i < sh.length - 1; i++) { let d = Math.atan2(sh[i + 1][1], sh[i + 1][0]) - Math.atan2(sh[i][1], sh[i][0]); while (d < -Math.PI) d += 2 * Math.PI; while (d > Math.PI) d -= 2 * Math.PI; sweep += d; }
+        const alFig = 360 - sweep * 180 / Math.PI, rFig = tag('cb').rx, hFig = G.len(G.sub(tag('ch').a, tag('ch').b));
+        if (!near(l * alFig / 360, rFig, 1e-6) || !near(Math.hypot(rFig, hFig), l, 1e-6)) return false;        // 弧の長さ ＝ 底面の円周、母線 ＝ √(r²＋h²)
+        let m;
+        if ((m = t.match(/円錐の高さOPが (\d+)cm/))) { const h = num(m[1]), al = 360 * Math.sqrt(l * l - h * h) / l; return near(al, q.correctAnswer, 1e-6) && near(alFig, al, 1e-6) && near(hFig, h, 1e-6); }
+        if ((m = t.match(/半径APが (\d+)cm/))) { const r = num(m[1]), al = 360 * r / l; return near(al, q.correctAnswer, 1e-6) && near(alFig, al, 1e-6) && near(rFig, r, 1e-6); }
+        if ((m = t.match(/角度αが (\d+)° であった/))) { const al = num(m[1]), r = l * al / 360, h = Math.sqrt(l * l - r * r); return near(h, q.correctAnswer, 1e-6) && near(alFig, al, 1e-6) && near(hFig, h, 1e-6) && Number.isInteger(Math.round(h)); }
+        return false;
+    }
+    if (q.title === '展開図（円錐以外）') {
+        const m = t.match(/横 (\d+)cm、奥行き (\d+)cm、高さ (\d+)cm/); if (!m) return false;
+        const [w, d, h] = m.slice(1).map(num), P = (x, y, z) => [x - 0.43 * y, z + 0.28 * y], s = tag('string').pts;
+        const same = (a, b) => near(a[0], b[0], 1e-6) && near(a[1], b[1], 1e-6);
+        const f = u => Math.hypot(w - u, d) + Math.hypot(u, h); let lo = 0, hi = w;            // 辺BC上の点 BX ＝ u の関数として最小を数値的に探す（3 分探索）
+        for (let i = 0; i < 200; i++) { const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (f(a) < f(b)) hi = b; else lo = a; }
+        const bx = (lo + hi) / 2, L = f(bx), other = [Math.hypot(w + h, d), Math.hypot(w + d, h)];
+        if (!(L < other[0] - 1e-9 && L < other[1] - 1e-9)) return false;                          // ほかの面を通る経路より短い
+        if (!same(s[0], P(w, d, h)) || !same(s[2], P(0, 0, 0)) || !near(s[1][1], P(0, 0, h)[1]) || !near(s[1][0] - P(0, 0, h)[0], bx, 1e-4)) return false;
+        const dims = all('dim').map(l => num(l.s.replace('cm', ''))).sort((a, b) => a - b); if (dims.join() !== [w, d, h].sort((a, b) => a - b).join()) return false;
+        if (/頂点Bから何cm/.test(t)) return near(bx, q.correctAnswer, 1e-4);
+        if (/頂点Cから何cm/.test(t)) return near(w - bx, q.correctAnswer, 1e-4);
+        if (/ひもの長さ/.test(t)) return near(L, q.correctAnswer, 1e-6);
+        return false;
+    }
+    if (q.title === '展開図（円錐）B') {
+        const m = t.match(/半径が (\d+)cm、母線の長さが (\d+)cm/); if (!m) return false;
+        const r = num(m[1]), l = num(m[2]), th = 360 * r / l * Math.PI / 180, pm = t.match(/OP ＝ (\d+)cm/), p = pm ? num(pm[1]) : l;
+        const A = [l, 0], E = [p * Math.cos(th), p * Math.sin(th)], len = Math.hypot(A[0] - E[0], A[1] - E[1]);   // 展開図（扇形）上の A と 1 周後の点の距離
+        if (th >= Math.PI) return false;
+        if (!near(len, q.correctAnswer, 1e-9)) return false;
+        const segs = all('thread'), Hc = Math.sqrt(l * l - r * r), ap = items.find(i => i.k === 'seg' && i.a[0] === 0 && near(i.a[1], Hc, 1e-9));
+        if (!ap || !near(tag('cb').rx, r) || !near(segs[0].a[0], -r, 1e-9) || !near(segs[0].a[1], 0, 1e-9)) return false;
+        const last = segs[segs.length - 1].b, ex = -p * r / l; if (!near(last[0], ex, 1e-6) || !near(last[1], Hc - p * Hc / l, 1e-6)) return false;    // 糸の終点（A か 母線上の P）
+        const val = c => { const h = strip(c).replace(/ /g, ''); let mm; if ((mm = h.match(/^(?:\{\{(\d+)\/(\d+)\}\}|(\d*))(?:√(\d+))?cm$/))) { const co = mm[1] ? num(mm[1]) / num(mm[2]) : (mm[3] === '' || mm[3] === undefined ? 1 : num(mm[3])); return co * (mm[4] ? Math.sqrt(num(mm[4])) : 1); } return NaN; };
+        return choices.every(c => near(val(c), c.value, 1e-6));
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1619,6 +1707,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u29' && process.env.MUT29) {     // 変異テスト
+            const m = process.env.MUT29, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'fig') { const pl = (q.figure.items || []).filter(x => x.tag && x.pts); const e = (q.figure.items || []).filter(x => x.k === 'ell' && x.tag); if (pl.length) pl[0].pts[0] = [pl[0].pts[0][0] + 0.7, pl[0].pts[0][1] + 0.4]; else if (e.length) e[0].rx += 0.8; else continue; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+)(?=(cm|m|°| つ))/, x => String(+x + 1)); }
+            if (m !== 'flag') { let bad = false; try { bad = !checkU29(q, ch); } catch (e2) { bad = true; } note(bad ? 'u29検出' : 'u29見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u29' && !checkU29(q, ch)) note('u29: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u28' && !checkU28(q, ch)) note('u28: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u27' && !checkU27(q, ch)) note('u27: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u26' && !checkU26(q, ch)) note('u26: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
@@ -1656,6 +1752,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (typeof u29Pos !== 'undefined' && Object.keys(u29Pos).length) console.log('u29 正解位置(①〜⑤):', JSON.stringify(u29Pos));
 if (u28Pos && Object.keys(u28Pos).length) console.log('u28 正解位置(①〜⑤):', JSON.stringify(u28Pos));
 console.log(`\n問題のある単元(種類のべ): ${totalBad}`);
 process.exit(totalBad ? 1 : 0);

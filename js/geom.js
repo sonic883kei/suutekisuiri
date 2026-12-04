@@ -5,10 +5,11 @@
  * 図は q.figure = { type:'geom', items:[...] } で渡す。座標は数学の向き（y が上）で書けばよく、
  * geomSvg が全体を枠に収めて SVG にする（反転・拡大縮小も自動）。
  *   {k:'poly', pts:[[x,y],…], closed:true|false, shade:true, holes:[[…],…]}   折れ線・多角形（shade:true で斜線を引く）
- *   {k:'seg',  a:[x,y], b:[x,y], dash:true, tick:n}   線分（tick:n で中央に等長の印を n 本）
+ *   {k:'seg',  a:[x,y], b:[x,y], dash:true, tick:n, thin:true}   線分（tick:n で中央に等長の印を n 本）
  *   {k:'rt',   v:[x,y], a:[x,y], b:[x,y]}             v にある直角の記号（a・b は両辺の向き）
  *   {k:'lab',  p:[x,y], s:'A', from:[cx,cy] | dir:[dx,dy]}  点の名前（from の反対側、または dir の向きに少しずらして置く）
  *   {k:'ang',  v:[x,y], a:[x,y], b:[x,y], s:'111°', r:16, tag:'x'}   v を頂点とする角 ∠avb の円弧（小さい方の角）。s があれば値を書く
+ *   {k:'ell',  c:[x,y], rx, ry, part:'full'|'upper'|'lower', dash:true}   楕円（立体の底面・断面。part で上半分・下半分だけも描ける）
  *   {k:'dot',  p:[x,y]}  {k:'circ', c:[x,y], r:数値}  {k:'txt', p:[x,y], s:'…', dx:0, dy:0}
  * 図が成り立っているかの検査用に、tests/run.js が items の座標から角度や長さを実測する。
  */
@@ -45,6 +46,7 @@ function geomSvg(fig) {
     const pts = [];
     items.forEach(it => {
         if (it.pts) pts.push(...it.pts);
+        if (it.k === 'ell') pts.push([it.c[0] - it.rx, it.c[1] - it.ry], [it.c[0] + it.rx, it.c[1] + it.ry]);
         ['a', 'b', 'p', 'v'].forEach(k => { if (it[k] && it.k !== 'ang') pts.push(it[k]); });
         if (it.k === 'circ') pts.push([it.c[0] - it.r, it.c[1] - it.r], [it.c[0] + it.r, it.c[1] + it.r]);
     });
@@ -65,7 +67,7 @@ function geomSvg(fig) {
             } else out += it.closed ? `<polygon points="${P}" class="g-line g-fill"${shd}/>` : `<polyline points="${P}" class="g-line"/>`;
         } else if (it.k === 'seg') {
             const a = T(it.a), b = T(it.b);
-            out += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" class="g-line${it.dash ? ' g-dash' : ''}"/>`;
+            out += `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" class="g-line${it.dash ? ' g-dash' : ''}${it.thin ? ' g-grid' : ''}"/>`;
             if (it.tick) {          // 等長の印（線分の中央に垂直な短い線を tick 本）
                 const u = Geom.unit([b[0] - a[0], b[1] - a[1]]), nv = [-u[1], u[0]], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
                 for (let k = 0; k < it.tick; k++) {
@@ -77,6 +79,10 @@ function geomSvg(fig) {
             const p = T(it.p); out += `<circle cx="${f(p[0])}" cy="${f(p[1])}" r="2.5" class="g-dotc"/>`;
         } else if (it.k === 'circ') {
             const c = T(it.c); out += `<circle cx="${f(c[0])}" cy="${f(c[1])}" r="${f(it.r * sc)}" class="g-line"/>`;
+        } else if (it.k === 'ell') {
+            const c = T(it.c), rx = it.rx * sc, ry = it.ry * sc, cls = `g-line${it.dash ? ' g-dash' : ''}`, part = it.part || 'full';
+            if (part === 'full') out += `<ellipse cx="${f(c[0])}" cy="${f(c[1])}" rx="${f(rx)}" ry="${f(ry)}" class="${cls}"/>`;
+            else out += `<path d="M ${f(c[0] - rx)} ${f(c[1])} A ${f(rx)} ${f(ry)} 0 0 ${part === 'upper' ? 1 : 0} ${f(c[0] + rx)} ${f(c[1])}" class="${cls}"/>`;
         } else if (it.k === 'txt') {
             const p = T(it.p); out += `<text x="${f(p[0] + (it.dx || 0))}" y="${f(p[1] + (it.dy || 0) + 4)}" text-anchor="middle" class="g-txt">${esc(it.s)}</text>`;
         } else if (it.k === 'lab') {
