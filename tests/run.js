@@ -1801,6 +1801,70 @@ function checkU30(q, choices) {
     return false;
 }
 
+
+// 場合の数（数え上げと順列）(u31): 問題文・図の数値だけから、別の数え方（総当たり・位置の数え上げ）で解き直して照合する
+const u31Pos = {};
+function checkU31(q, ch) {
+    const num = x => Number(x), ans = q.correctAnswer, F = n => (n <= 1 ? 1 : n * F(n - 1));
+    const ci = ch.findIndex(c => c.isCorrect);
+    if (ch.length !== 5 || ci < 0 || ch[ci].value !== ans) return false;
+    if (!ch.every((c, i) => i === 0 || c.value > ch[i - 1].value)) return false;          // 小さい順・重複なし
+    u31Pos[ci + 1] = (u31Pos[ci + 1] || 0) + 1;
+    const t = q.text;
+    if (q.title === 'サイコロの目') {
+        const m = t.match(/1 から (\d+) までの数字が、小さいサイコロには (\d+) から (\d+) まで/), op = t.match(/出た数字の(和|差|積)/)[1], k = num(t.match(/が(\d+)の倍数/)[1]);
+        const bigHi = num(m[1]), sl = num(m[2]), sh = num(m[3]);
+        const f = (a, b) => (op === '和' ? a + b : op === '差' ? Math.abs(a - b) : a * b);
+        let c = 0; for (let a = 1; a <= bigHi; a++) for (let b = sl; b <= sh; b++) if (f(a, b) % k === 0) c++;
+        if (c !== ans) return false;
+        const circ = q.stepFigure.items.filter(x => x.k === 'circ'), txt = q.stepFigure.items.filter(x => x.k === 'txt');
+        if (circ.length !== c) return false;
+        const at = (x, y) => txt.find(o => o.p[0] === x && o.p[1] === y);
+        return circ.every(o => { const a = num(at(0, o.c[1]).s), b = num(at(o.c[0], bigHi + 1).s), v = num(at(o.c[0], o.c[1]).s); return f(a, b) === v && v % k === 0; })
+            && txt.filter(o => o.p[0] >= 1 && o.p[1] <= bigHi).every(o => { const a = num(at(0, o.p[1]).s), b = num(at(o.p[0], bigHi + 1).s); return f(a, b) === num(o.s); });
+    }
+    if (q.title === '整数作成A') {
+        const cards = t.match(/^([\d、]+) の/)[1].split('、').map(num); let c = 0;
+        cards.forEach((a, i) => cards.forEach((b, j) => cards.forEach((d, k) => { if (i !== j && j !== k && i !== k && a !== 0 && d % 2 === 1) c++; })));
+        return c === ans;
+    }
+    if (q.title === '順列（並べ替え）') {
+        if (/人の中から/.test(t)) { const [, n, r] = t.match(/^(\d+) 人の中から (\d+) 人/).map(num); let v = 1; for (let i = 0; i < r; i++) v *= n - i; return v === ans; }
+        return F(num(t.match(/が (\d+) 人/)[1])) === ans;
+    }
+    if (q.title === '順列（隣り合う・両端）') {
+        const n = num(t.match(/の (\d+) 人が横/)[1]), L = t.match(/^([A-Z、]+) の/)[1].split('、'), mm = t.match(/、(\S) と (\S) が(隣り合う|両端に立つ)/);
+        if (L.length !== n) return false;
+        const ia = L.indexOf(mm[1]), ib = L.indexOf(mm[2]); if (ia < 0 || ib < 0 || ia === ib) return false;
+        let c = 0; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && (mm[3] === '隣り合う' ? Math.abs(i - j) === 1 : (i === 0 && j === n - 1) || (j === 0 && i === n - 1))) c++;
+        return c * F(n - 2) === ans;
+    }
+    if (q.title === '順列（同じものを含む順列）') {
+        const cnt = [...t.matchAll(/玉が (\d+) 個/g)].map(x => num(x[1])), n = cnt.reduce((a, b) => a + b, 0);
+        const boxes = q.figure.items.filter(x => x.k === 'poly' && x.tag === 'box').length, last = t.match(/A〜(\S) の箱/)[1];
+        if (boxes !== n || last !== 'ABCDEFGHIJ'[n - 1] || num(t.match(/これら (\d+) 個/)[1]) !== n) return false;
+        let c = 0; const rem = cnt.slice();
+        (function rec(d) { if (d === n) { c++; return; } for (let i = 0; i < rem.length; i++) if (rem[i] > 0) { rem[i]--; rec(d + 1); rem[i]++; } })(0);
+        return c === ans;
+    }
+    if (q.title === '整数作成B') {
+        const cards = t.match(/^([\d、]+) の数字/)[1].split('、').map(num), lim = num(t.match(/(\d+) 以上/)[1]); let c = 0;
+        const pick = (arr, d) => { if (d === 4) { const v = arr[0] * 1000 + arr[1] * 100 + arr[2] * 10 + arr[3]; if (v >= lim && v % 5 === 0) c++; return; } cards.forEach((x, i) => { if (!arr.idx.includes(i)) { arr.idx.push(i); arr[d] = x; pick(arr, d + 1); arr.idx.pop(); } }); };
+        const arr = []; arr.idx = []; pick(arr, 0);
+        return c === ans && num(t.match(/これら (\d+) 枚/)[1]) === cards.length;
+    }
+    if (q.title === '順列B') {
+        const cells = q.figure.items.filter(x => x.k === 'poly' && x.tag === 'cell').map(x => ({ r: -Math.max(...x.pts.map(p => p[1])), c: Math.min(...x.pts.map(p => p[0])) }));
+        const m0 = t.match(/(\d+) 人が (\d+) 人ずつ (\d+) 列/), n = num(m0[1]);
+        if (cells.length !== n || num(m0[2]) * num(m0[3]) !== n || new Set(cells.map(c => c.r)).size !== num(m0[3]) || cells.filter(c => c.r === 0).length !== num(m0[2])) return false;
+        if (!/A と B の 2 人が隣り合い、かつ、C と D の 2 人も隣り合う/.test(t) || !/同じ列の中で左右/.test(t)) return false;
+        const adj = (x, y) => x.r === y.r && Math.abs(x.c - y.c) === 1; let c = 0;
+        cells.forEach((a, i) => cells.forEach((b, j) => { if (i !== j && adj(a, b)) cells.forEach((cc, k) => cells.forEach((d, l) => { if (k !== i && k !== j && l !== i && l !== j && k !== l && adj(cc, d)) c++; })); }));
+        return c * F(n - 4) === ans;
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1829,6 +1893,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u31' && process.env.MUT31) {     // 変異テスト
+            const m = process.env.MUT31, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'fig') { const fg = q.stepFigure || q.figure; if (!fg) continue; const c = fg.items.find(x => x.k === 'circ') || fg.items.find(x => x.tag === 'box' || x.tag === 'cell'); if (!c) continue; if (c.k === 'circ') c.c[0] += 1; else fg.items.splice(fg.items.indexOf(c), 1); }
+            else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
+            if (m !== 'flag') { let bad = false; try { bad = !checkU31(q, ch); } catch (e2) { bad = true; } note(bad ? 'u31検出' : 'u31見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u31' && !checkU31(q, ch)) note('u31: 別の数え方と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u30' && process.env.MUT30) {     // 変異テスト
             const m = process.env.MUT30, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -1882,6 +1954,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (Object.keys(u31Pos).length) console.log('u31 正解位置(①〜⑤):', JSON.stringify(u31Pos));
 if (typeof u30Pos !== 'undefined' && Object.keys(u30Pos).length) { console.log('u30 正解位置:', JSON.stringify(u30Pos)); console.log('u30 切断面の形の出題数:', JSON.stringify(u30Shape)); }
 if (typeof u29Pos !== 'undefined' && Object.keys(u29Pos).length) console.log('u29 正解位置(①〜⑤):', JSON.stringify(u29Pos));
 if (u28Pos && Object.keys(u28Pos).length) console.log('u28 正解位置(①〜⑤):', JSON.stringify(u28Pos));
