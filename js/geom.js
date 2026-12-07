@@ -60,7 +60,7 @@ function geomSvg(fig) {
     items.forEach(it => {
         if (it.k === 'poly') {
             const P = it.pts.map(T).map(p => `${f(p[0])},${f(p[1])}`).join(' ');
-            const shd = it.shade ? ' style="fill:url(#g-hatch)"' : '';
+            const shd = it.shade ? ` style="fill:url(#g-hatch)${it.nostroke ? ';stroke:none' : ''}"` : '';
             if (it.closed && it.holes) {      // 穴のある図形（外側 − 内側）。偶奇規則で内側をぬく
                 const ring = r => 'M ' + r.map(T).map(p => `${f(p[0])} ${f(p[1])}`).join(' L ') + ' Z';
                 out += `<path d="${[it.pts, ...it.holes].map(ring).join(' ')}" fill-rule="evenodd" class="g-line g-fill"${shd}/>`;

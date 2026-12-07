@@ -1679,6 +1679,128 @@ function checkU29(q, choices) {
     return false;
 }
 
+// ㉚ 立体（切断・回転体・その他）: 問題文の数値と図の座標から、別の方法で解き直して照合する
+const u30Pos = {}, u30Shape = {};
+function checkU30(q, choices) {
+    const G = R.Geom, num = Number, t = q.text, items = (q.figure && q.figure.items) || [], near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+    const tag = g => items.find(i => i.tag === g), all = g => items.filter(i => i.tag === g), sitems = (q.stepFigure && q.stepFigure.items) || [];
+    const cor = choices.find(c => c.isCorrect), strip = c => c.htmlText.replace(/^.\s*/, '');
+    if (choices.length !== 5 || choices.filter(c => c.isCorrect).length !== 1 || new Set(choices.map(c => Math.round(c.value * 1e6))).size !== 5) return false;
+    if (!near(cor.value, q.correctAnswer, 1e-9) || !Array.isArray(q.steps) || q.steps.length < 2) return false;
+    u30Pos[q.title] = u30Pos[q.title] || [0, 0, 0, 0, 0]; u30Pos[q.title][choices.indexOf(cor)]++;
+    const LET = 'ABCDEFGH', V = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], vp = n => V[LET.indexOf(n)];
+    const proj = p => [10 * p[0] + 0.43 * 10 * p[1], 10 * p[2] + 0.28 * 10 * p[1]], sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len3 = a => Math.hypot(a[0], a[1], a[2]);
+    const edgePt = (e, tt) => { const a = vp(e[0]), b = vp(e[1]); return [0, 1, 2].map(k => a[k] + (b[k] - a[k]) * tt); };
+    const pairOf = (p, pr) => p.some(x => G.len(G.sub(x, pr)) < 1e-6);
+    if (q.title === '立体の切断' && /三角錐/.test(t)) {
+        const m = t.match(/頂点([A-H])から出る 3 辺(.+?)上に、(.+?)をとり.*?体積の何倍か。(.*)$/); if (!m) return false;
+        const Vn = m[1], edges = m[2].split('、'), names = m[3].split('、').map(s => s.replace(/^(頂点|点)/, '')), defTxt = m[4], tt = [];
+        if (edges.length !== 3 || names.length !== 3) return false;
+        for (let i = 0; i < 3; i++) {
+            if (edges[i][0] !== Vn) return false; const other = edges[i][1];
+            if (m[3].split('、')[i].startsWith('頂点')) { if (names[i] !== other) return false; tt.push(1); continue; }
+            const dm = defTxt.match(new RegExp(`点${names[i]}は辺${edges[i]}の(中点|([A-H])に近い方の 3 等分点)`)); if (!dm) return false;
+            tt.push(dm[1] === '中点' ? 0.5 : (dm[2] === Vn ? 1 / 3 : 2 / 3));
+        }
+        const P0 = vp(Vn), pts = edges.map((e, i) => edgePt([Vn, e[1]], tt[i])), vol = Math.abs(dot3(sub3(pts[0], P0), cross3(sub3(pts[1], P0), sub3(pts[2], P0)))) / 6;
+        const dots = all('pt'); if (dots.length !== 3 || !pts.every(p => dots.some(d => G.len(G.sub(d.p, proj(p))) < 1e-6))) return false;
+        const cutp = tag('cut').pts; if (!pts.every(p => cutp.some(c => G.len(G.sub(c, proj(p))) < 1e-6))) return false;
+        const val = c => { const mm = strip(c).match(/^(?:\{\{(\d+)\/(\d+)\}\}|(\d+))倍$/); return mm ? (mm[1] ? num(mm[1]) / num(mm[2]) : num(mm[3])) : NaN; };
+        return near(vol, q.correctAnswer, 1e-9) && choices.every(c => near(val(c), c.value, 1e-9));
+    }
+    if (q.title === '立体の切断') {
+        // 点の復元
+        const defs = {}; for (const m of t.matchAll(/点([P-W])は辺([A-H]{2})(の中点|を 1:2 に分ける点（[A-H]に近い側）|を 2:1 に分ける点（[A-H]に近い側）)/g)) defs[m[1]] = edgePt([m[2][0], m[2][1]], m[3] === 'の中点' ? 0.5 : m[3].includes('1:2') ? 1 / 3 : 2 / 3);
+        const lm = t.match(/([^。]*)の 3 点を通る平面/); if (!lm) return false;
+        const pts = lm[1].replace(/^.*。/, '').split('、').map(s => { const mm = s.match(/^(頂点|点)([A-W])$/); if (!mm) return null; return mm[1] === '頂点' ? vp(mm[2]) : defs[mm[2]]; });
+        if (pts.length !== 3 || pts.some(p => !p)) return false;
+        const dots = all('pt'); if (dots.length !== 3 || !pts.every(p => dots.some(d => G.len(G.sub(d.p, proj(p))) < 1e-6))) return false;
+        // 独立な切り口の計算: 6つの面それぞれで「平面 ∩ 面（正方形）」の線分を求める
+        const nrm = cross3(sub3(pts[1], pts[0]), sub3(pts[2], pts[0])), nl = len3(nrm); if (nl < 1e-9) return false; const nn = nrm.map(v => v / nl), dd = dot3(nn, pts[0]), poly = [];
+        const addp = p => { if (!poly.some(x => len3(sub3(x, p)) < 1e-7)) poly.push(p); };
+        for (let ax = 0; ax < 3; ax++) for (const val of [0, 1]) {
+            const u = (ax + 1) % 3, w = (ax + 2) % 3;                                  // 面内の 2 軸
+            const cand = [];
+            for (const uu of [0, 1]) { if (Math.abs(nn[w]) > 1e-9) { const ww = (dd - nn[ax] * val - nn[u] * uu) / nn[w]; if (ww > -1e-9 && ww < 1 + 1e-9) { const p = [0, 0, 0]; p[ax] = val; p[u] = uu; p[w] = Math.min(1, Math.max(0, ww)); cand.push(p); } } }
+            for (const ww of [0, 1]) { if (Math.abs(nn[u]) > 1e-9) { const uu = (dd - nn[ax] * val - nn[w] * ww) / nn[u]; if (uu > -1e-9 && uu < 1 + 1e-9) { const p = [0, 0, 0]; p[ax] = val; p[w] = ww; p[u] = Math.min(1, Math.max(0, uu)); cand.push(p); } } }
+            cand.forEach(addp);
+        }
+        if (poly.length < 3) return false;
+        const cen = [0, 1, 2].map(k => poly.reduce((s, p) => s + p[k], 0) / poly.length), e1 = sub3(poly[0], cen), e2 = cross3(nn, e1);
+        poly.sort((a, b) => Math.atan2(dot3(sub3(a, cen), e2), dot3(sub3(a, cen), e1)) - Math.atan2(dot3(sub3(b, cen), e2), dot3(sub3(b, cen), e1)));
+        const n = poly.length, side = poly.map((p, i) => sub3(poly[(i + 1) % n], p)), L = side.map(len3);
+        const angle = i => Math.acos(-dot3(side[(i + n - 1) % n], side[i]) / (L[(i + n - 1) % n] * L[i])) * 180 / Math.PI;
+        let shape = null;
+        if (n === 5) shape = '五角形'; else if (n === 6) shape = '六角形';
+        else if (n === 3) shape = L.every(l => near(l, L[0], 1e-7)) ? '正三角形' : null;
+        else if (n === 4) {
+            const parl = (i, j) => len3(cross3(side[i], side[j])) < 1e-7 * L[i] * L[j], a = [0, 1, 2, 3].map(angle);
+            const rect = a.every(x => near(x, 90, 1e-5)), rhomb = L.every(l => near(l, L[0], 1e-7));
+            if (parl(0, 2) && parl(1, 3)) shape = rect ? (rhomb ? null : '長方形') : (rhomb ? 'ひし形' : null);
+            else if (parl(0, 2) !== parl(1, 3)) shape = '台形';
+        }
+        const names = ['正三角形', '長方形', 'ひし形', '台形', '五角形', '六角形'];
+        if (!shape) return false;
+        u30Shape[shape] = (u30Shape[shape] || 0) + 1;
+        if (names.indexOf(shape) + 1 !== q.correctAnswer || strip(cor) !== shape) return false;
+        if (choices.some(c => !names.includes(strip(c)))) return false;
+        const cut = sitems.find(i => i.tag === 'cut'); if (!cut || cut.pts.length !== n || !poly.every(p => cut.pts.some(c => G.len(G.sub(c, proj(p))) < 1e-6))) return false;
+        // 切断後の図: 切り口の辺は、見える面（前・右・上）にあれば実線、そうでなければ破線
+        const ce = sitems.filter(i => i.tag === 'cutedge'); if (ce.length !== n) return false;
+        for (let i = 0; i < n; i++) { const pa = proj(poly[i]), pb = proj(poly[(i + 1) % n]), e = ce.find(x => (G.len(G.sub(x.a, pa)) < 1e-6 && G.len(G.sub(x.b, pb)) < 1e-6) || (G.len(G.sub(x.a, pb)) < 1e-6 && G.len(G.sub(x.b, pa)) < 1e-6)); if (!e) return false;
+            const onFace = [[1, 0], [0, 1], [2, 1], [0, 0]].map(([ax, val]) => Math.abs(poly[i][ax] - val) < 1e-9 && Math.abs(poly[(i + 1) % n][ax] - val) < 1e-9);
+            const vis = (Math.abs(poly[i][1]) < 1e-9 && Math.abs(poly[(i + 1) % n][1]) < 1e-9) || (Math.abs(poly[i][0] - 1) < 1e-9 && Math.abs(poly[(i + 1) % n][0] - 1) < 1e-9) || (Math.abs(poly[i][2] - 1) < 1e-9 && Math.abs(poly[(i + 1) % n][2] - 1) < 1e-9);
+            if (!!e.dash === vis) return false; }
+        return true;
+    }
+    if (q.title === '回転体') {
+        const fig = tag('fig').pts, N = 4000;
+        const volRev = (A, B, fig) => {          // 多角形を直線ABのまわりに回した体積（円板・ワッシャー法）。多角形は軸の片側にあるものとする
+            const u = G.unit(G.sub(B, A)), nv = [-u[1], u[0]], S = fig.map(p => G.dot(G.sub(p, A), u)), Rr = fig.map(p => Math.abs(G.dot(G.sub(p, A), nv)));
+            const s0 = Math.min(...S), s1 = Math.max(...S); let V2 = 0;
+            for (let i = 0; i < N; i++) {
+                const s = s0 + (i + 0.5) * (s1 - s0) / N, xs = [];
+                for (let k = 0; k < fig.length; k++) { const a = k, b = (k + 1) % fig.length; if ((S[a] - s) * (S[b] - s) < 0 || (S[a] === s)) { const f = (s - S[a]) / (S[b] - S[a]); xs.push(Rr[a] + (Rr[b] - Rr[a]) * f); } }
+                if (xs.length >= 2) { const lo = Math.min(...xs), hi = Math.max(...xs); V2 += (hi * hi - lo * lo) * (s1 - s0) / N; }
+            }
+            return V2;       // ÷π した体積
+        };
+        const sideOf = (pa, pb) => G.len(G.sub(pa, pb)); let axis, vv;
+        if (/正三角形ABC/.test(t)) { const a = num(t.match(/1 辺が (\d+)cm の正三角形/)[1]); if (![0, 1, 2].every(i => near(sideOf(fig[i], fig[(i + 1) % 3]), a, 1e-9))) return false; axis = [fig[0], fig[2]]; }
+        else if (/直角三角形ABC/.test(t)) {
+            const m = t.match(/AB ＝ (\d+)cm、BC ＝ (\d+)cm、AC ＝ (\d+)cm.*?を、(辺AB|辺BC|辺AC)を軸/); if (!m) return false;
+            const [p, qq, c] = [m[1], m[2], m[3]].map(num); if (!near(sideOf(fig[0], fig[1]), p) || !near(sideOf(fig[1], fig[2]), qq) || !near(sideOf(fig[0], fig[2]), c) || p * p + qq * qq !== c * c) return false;
+            axis = m[4] === '辺AB' ? [fig[0], fig[1]] : m[4] === '辺BC' ? [fig[1], fig[2]] : [fig[0], fig[2]];
+        } else if (/正方形ABCD/.test(t)) { const a = num(t.match(/1 辺が (\d+)cm の正方形/)[1]); if (![0, 1, 2, 3].every(i => near(sideOf(fig[i], fig[(i + 1) % 4]), a, 1e-9))) return false; axis = [fig[0], fig[2]]; }
+        else if (/台形ABCD/.test(t)) {
+            const m = t.match(/AD ＝ (\d+)cm、BC ＝ (\d+)cm、AB ＝ (\d+)cm/); if (!m) return false; const [r, Rr, h] = m.slice(1).map(num);
+            if (!near(sideOf(fig[0], fig[1]), r) || !near(sideOf(fig[2], fig[3]), Rr) || !near(sideOf(fig[0], fig[3]), h)) return false; axis = [fig[0], fig[3]];
+        } else return false;
+        vv = volRev(axis[0], axis[1], /正方形ABCD/.test(t) ? [fig[0], fig[1], fig[2]] : fig);       // 正方形は軸の片側の三角形ABCを回せば同じ立体
+        const parse = c => { const h = strip(c).replace(/\s*cm³$/, '').replace(/π$/, ''); let mm; if ((mm = h.match(/^\{\{(.+?)\/(\d+)\}\}$/))) { const top = mm[1], dn = num(mm[2]); return rad(top) / dn; } return rad(h); };
+        const rad = s => { const mm = s.match(/^(\d*)(?:√(\d+))?$/); return (mm[1] === '' ? 1 : num(mm[1])) * (mm[2] ? Math.sqrt(num(mm[2])) : 1); };
+        if (Math.abs(vv - q.correctAnswer / Math.PI) / vv > 2e-4) return false;
+        const maxR = Math.max(...sitems.filter(i => i.k === 'ell').map(i => i.rx)); const u = G.unit(G.sub(axis[1], axis[0])), nv = [-u[1], u[0]], rr = Math.max(...fig.map(p => Math.abs(G.dot(G.sub(p, axis[0]), nv))));
+        if (!near(maxR, rr, 1e-9)) return false;
+        return choices.every(c => near(parse(c) * Math.PI, c.value, 1e-6));
+    }
+    if (q.title === 'その他（立体）') {
+        const m = t.match(/半径が (\d+)cm、高さが (\d+)cm/); if (!m) return false; const [r, h] = m.slice(1).map(num);
+        const m1 = tag('mid1'), m2 = tag('mid2'), a1 = tag('axisA'), a2 = tag('axisB');
+        if (!near(a2.a[0] - a1.a[0], r) || !near(m1.rx, r * 0.5) || !near(m2.rx, r * 0.5) || !near(m1.c[1], h / 2) || !near(m2.c[0] - m1.c[0], r)) return false;     // 高さの中央の断面の半径は底面の半分
+        const pts = []; for (const c of [m1, m2]) for (let i = 0; i < 20000; i++) { const a = 2 * Math.PI * i / 20000; pts.push([c.c[0] + c.rx * Math.cos(a), c.c[1] / 1e9 + c.rx * Math.sin(a)]); }
+        pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
+        for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+        for (const p of pts.slice().reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+        const hull = lo.slice(0, -1).concat(up.slice(0, -1)); let per = 0; hull.forEach((p, i) => { const q2 = hull[(i + 1) % hull.length]; per += Math.hypot(p[0] - q2[0], p[1] - q2[1]); });
+        if (Math.abs(per - q.correctAnswer) > 2e-3) return false;
+        const val = c => { const mm = strip(c).match(/^(\d+)π(?:＋(\d+))? cm$/); return mm ? num(mm[1]) * Math.PI + (mm[2] ? num(mm[2]) : 0) : NaN; };
+        return choices.every(c => near(val(c), c.value, 1e-9));
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1707,6 +1829,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u30' && process.env.MUT30) {     // 変異テスト
+            const m = process.env.MUT30, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'fig') { const pl = (q.figure.items || []).filter(x => x.tag && x.pts); const e = (q.figure.items || []).filter(x => x.k === 'ell' && x.tag); if (q.stepFigure && Math.random() < 0.5) { const c = q.stepFigure.items.find(x => x.tag === 'cut'); if (c) { c.pts[0] = [c.pts[0][0] + 0.7, c.pts[0][1] + 0.4]; } } if (pl.length) pl[0].pts[0] = [pl[0].pts[0][0] + 0.7, pl[0].pts[0][1] + 0.4]; else if (e.length) e[0].rx += 0.8; else continue; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+)(?=(cm|m|°| つ))/, x => String(+x + 1)); }
+            if (m !== 'flag') { let bad = false; try { bad = !checkU30(q, ch); } catch (e2) { bad = true; } note(bad ? 'u30検出' : 'u30見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u30' && !checkU30(q, ch)) note('u30: 図の実測と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u29' && process.env.MUT29) {     // 変異テスト
             const m = process.env.MUT29, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -1752,6 +1882,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (typeof u30Pos !== 'undefined' && Object.keys(u30Pos).length) { console.log('u30 正解位置:', JSON.stringify(u30Pos)); console.log('u30 切断面の形の出題数:', JSON.stringify(u30Shape)); }
 if (typeof u29Pos !== 'undefined' && Object.keys(u29Pos).length) console.log('u29 正解位置(①〜⑤):', JSON.stringify(u29Pos));
 if (u28Pos && Object.keys(u28Pos).length) console.log('u28 正解位置(①〜⑤):', JSON.stringify(u28Pos));
 console.log(`\n問題のある単元(種類のべ): ${totalBad}`);

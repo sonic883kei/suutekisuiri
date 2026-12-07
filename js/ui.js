@@ -8,7 +8,7 @@
  */
 
 const ALL_UNITS = UnitRegistry.list();
-const APP_BUILD = '20261204a';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
+const APP_BUILD = '20261207a';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
 
         let configUnit = 'all';
 
@@ -238,7 +238,7 @@ const APP_BUILD = '20261204a';   // index.html の data-build と同じ値にす
             }
 
             const expContent = document.getElementById('explanation-content');
-            expContent.innerHTML = (currentQuestion.steps || []).map(step => `<p>${renderFractions(step)}</p>`).join('');
+            expContent.innerHTML = (currentQuestion.steps || []).map(step => `<p>${renderFractions(step)}</p>`).join('') + (currentQuestion.stepFigure ? `<div class="my-2 overflow-x-auto">${renderFigure(currentQuestion.stepFigure)}</div>` : '');
 
             document.getElementById('explanation-card').classList.remove('hidden');
         }
@@ -653,6 +653,7 @@ const APP_BUILD = '20261204a';   // index.html の data-build と同じ値にす
                             <div class="bg-[#1c243c] border-l-4 border-indigo-500 rounded-r-xl p-3 text-slate-200 leading-relaxed">
                                 <p class="text-[10px] font-bold text-indigo-300 mb-1.5">解説</p>
                                 ${steps}
+                                ${q.stepFigure ? `<div class="my-2 overflow-x-auto">${renderFigure(q.stepFigure)}</div>` : ''}
                             </div>
                         </div>
                     `;
