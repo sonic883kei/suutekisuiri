@@ -1865,6 +1865,50 @@ function checkU31(q, ch) {
     return false;
 }
 
+
+// 場合の数（順列と組合せ）(u32): 問題文・図の数値だけから、パスカルの三角形・総当たり・座標で解き直して照合する
+const u32Pos = {};
+function checkU32(q, ch) {
+    const num = x => Number(x), ans = q.correctAnswer, t = q.text;
+    const ci = ch.findIndex(c => c.isCorrect);
+    if (ch.length !== 5 || ci < 0 || ch[ci].value !== ans || !ch.every((c, i) => i === 0 || c.value > ch[i - 1].value)) return false;
+    u32Pos[ci + 1] = (u32Pos[ci + 1] || 0) + 1;
+    const pas = (n, r) => { const T = [[1]]; for (let i = 1; i <= n; i++) { T[i] = [1]; for (let j = 1; j <= i; j++) T[i][j] = (T[i - 1][j - 1] || 0) + (T[i - 1][j] || 0); } return r < 0 || r > n ? 0 : T[n][r]; };
+    if (q.title === '組合せ') { const m = t.match(/(\d+) 人の中から、\S+を (\d+) 人選ぶ/); return pas(num(m[1]), num(m[2])) === ans; }
+    if (q.title === '組合せ（グループ別）') {
+        const cnt = [...t.matchAll(/歳代が (\d+) 人/g)].map(x => num(x[1])), pk = [...t.split('選ぶことにした')[0].matchAll(/歳代から (\d+) 人/g)].map(x => num(x[1]));
+        if (cnt.length !== pk.length || num(t.match(/社員数は (\d+) 人/)[1]) !== cnt.reduce((a, b) => a + b, 0)) return false;
+        return cnt.reduce((p, c, i) => p * pas(c, pk[i]), 1) === ans;
+    }
+    if (q.title === '余事象') {
+        const m = t.match(/^(男性|女性) (\d+) 人、(男性|女性) (\d+) 人の中から (\d+) 人を選ぶとき、少なくとも(男性|女性) 1 人を含む/), a = num(m[2]), b = num(m[4]), r = num(m[5]);
+        if (m[1] === m[3] || m[6] !== m[3]) return false;
+        let c = 0; for (let mask = 0; mask < (1 << (a + b)); mask++) { let pc = 0, w = 0; for (let i = 0; i < a + b; i++) if (mask >> i & 1) { pc++; if (i >= a) w++; } if (pc === r && w >= 1) c++; }
+        return c === ans;
+    }
+    if (q.title === '図形（三角形の個数）') {
+        const pts = q.figure.items.filter(x => x.k === 'dot').map(x => x.p), m = num(t.match(/P₁〜P(.) の/)[1].replace(/./, ch2 => '₀₁₂₃₄₅₆₇₈₉'.indexOf(ch2)));
+        const mm = t.match(/の (\d+) 個の点が一直線上にならび、点 Q₁〜Q. の (\d+) 個/);
+        if (pts.length !== num(mm[1]) + num(mm[2]) || m !== num(mm[1]) || num(t.match(/これら (\d+) 個の点/)[1]) !== pts.length) return false;
+        let c = 0; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) for (let k = j + 1; k < pts.length; k++) {
+            const cr = (pts[j][0] - pts[i][0]) * (pts[k][1] - pts[i][1]) - (pts[j][1] - pts[i][1]) * (pts[k][0] - pts[i][0]); if (Math.abs(cr) > 1e-9) c++; }
+        return c === ans;
+    }
+    if (q.title === '順列と組合せ') {
+        const m = t.match(/^(\d)〜(\d) の異なる数字が一つずつ記載された (\d+) 枚のカードから (\d+) 枚選んだ後/), lo = num(m[1]), hi = num(m[2]), r = num(m[4]);
+        if (num(m[3]) !== hi - lo + 1 || (lo === 0) !== /0 から始まるものは/.test(t)) return false;
+        let c = 0; const used = []; (function rec(d, ev, v) { if (d === r) { if (ev === 1) c++; return; } for (let x = lo; x <= hi; x++) { if (used[x] || (d === 0 && x === 0)) continue; used[x] = true; rec(d + 1, ev + (x % 2 === 0 ? 1 : 0), v); used[x] = false; } })(0, 0, 0);
+        return c === ans;
+    }
+    if (q.title === '仕切り法A（1個以上）' || q.title === '仕切り法B（0個もあり）') {
+        const m = t.match(/の (\d+) 種類の果物/), k = num(m[1]), n = num((t.match(/合計 (\d+) 個/) || t.match(/ある。(\d+) 個の果物/))[1]), lo = q.title.startsWith('仕切り法A') ? 1 : 0;
+        if (lo === 1 !== /どの果物も 1 個以上/.test(t)) return false;
+        let c = 0; (function rec(i, left) { if (i === k - 1) { if (left >= lo) c++; return; } for (let x = lo; x <= left; x++) rec(i + 1, left - x); })(0, n);
+        return c === ans;
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1893,6 +1937,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u32' && process.env.MUT32) {     // 変異テスト
+            const m = process.env.MUT32, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'fig') { if (!q.figure) continue; const d = q.figure.items.find(x => x.k === 'dot'); d.p = [d.p[0], d.p[1] + 0.3]; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+) (人|個|枚)/, (a, x, y) => (+x + 1) + ' ' + y); }
+            if (m !== 'flag') { let bad = false; try { bad = !checkU32(q, ch); } catch (e2) { bad = true; } note(bad ? 'u32検出' : 'u32見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u32' && !checkU32(q, ch)) note('u32: 別の数え方と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u31' && process.env.MUT31) {     // 変異テスト
             const m = process.env.MUT31, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -1954,6 +2006,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (Object.keys(u32Pos).length) console.log('u32 正解位置(①〜⑤):', JSON.stringify(u32Pos));
 if (Object.keys(u31Pos).length) console.log('u31 正解位置(①〜⑤):', JSON.stringify(u31Pos));
 if (typeof u30Pos !== 'undefined' && Object.keys(u30Pos).length) { console.log('u30 正解位置:', JSON.stringify(u30Pos)); console.log('u30 切断面の形の出題数:', JSON.stringify(u30Shape)); }
 if (typeof u29Pos !== 'undefined' && Object.keys(u29Pos).length) console.log('u29 正解位置(①〜⑤):', JSON.stringify(u29Pos));
