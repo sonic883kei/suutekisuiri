@@ -1909,6 +1909,58 @@ function checkU32(q, ch) {
     return false;
 }
 
+
+// 確率（順列と組合せ）(u33): 問題文の数値だけから、全パターンの列挙（総当たり）で確率を求めて照合する
+const u33Pos = {};
+function checkU33(q, ch) {
+    const num = x => Number(x), t = q.text, ans = q.correctAnswer;
+    const ci = ch.findIndex(c => c.isCorrect);
+    if (ch.length !== 5 || ci < 0 || Math.abs(ch[ci].value - ans) > 1e-12 || !ch.every((c, i) => i === 0 || c.value > ch[i - 1].value + 1e-12)) return false;
+    if (!ch.every(c => c.value > 0 && c.value < 1)) return false;
+    // 選択肢の分数表記が既約か、表示値と value が一致するか
+    for (const c of ch) { const m = c.htmlText.match(/\{\{(\d+)\/(\d+)\}\}/); if (!m) return false; const g = (a, b) => (b ? g(b, a % b) : a); if (g(+m[1], +m[2]) !== 1 || Math.abs(+m[1] / +m[2] - c.value) > 1e-12) return false; }
+    u33Pos[ci + 1] = (u33Pos[ci + 1] || 0) + 1;
+    const exp = (c, tot) => Math.abs(c / tot - ans) < 1e-12;
+    if (q.title === '数え上げ') {
+        const op = t.match(/目の(和|積)が (\d+) (になる|以上になる)/), k = num(op[2]); let c = 0;
+        for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) { const v = op[1] === '和' ? a + b : a * b; if (op[3] === 'になる' ? v === k : v >= k) c++; }
+        return exp(c, 36);
+    }
+    if (q.title === '順列') {
+        const n = num(t.match(/中が見えない袋の中に (\d+) 枚/)[1]); if (num(t.match(/1 から (\d+) までの/)[1]) !== n) return false;
+        let c = 0, tot = 0; const used = [], seq = [];
+        (function rec(d) { if (d === n) { tot++; if (seq.every((x, i) => i === 0 || (x % 2) !== (seq[i - 1] % 2))) c++; return; } for (let x = 1; x <= n; x++) if (!used[x]) { used[x] = true; seq.push(x); rec(d + 1); seq.pop(); used[x] = false; } })(0);
+        return exp(c, tot);
+    }
+    if (q.title === '組合せ') {
+        const m = t.match(/白いボールが (\d+) 個、赤いボールが (\d+) 個、黒いボールが (\d+) 個、合計 (\d+) 個/), balls = [];
+        [1, 2, 3].forEach(i => { for (let j = 0; j < num(m[i]); j++) balls.push(i); }); if (balls.length !== num(m[4])) return false;
+        const diff = /色が異なる/.test(t); let c = 0, tot = 0;
+        for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) { tot++; if ((balls[i] !== balls[j]) === diff) c++; }
+        return exp(c, tot);
+    }
+    if (q.title === '数え上げB') {
+        const m = t.match(/(表|裏)が続けて 2 回出るまで投げ続ける。(\d+) 回目で初めて(表|裏)が続いて/), n = num(m[2]); if (m[1] !== m[3]) return false;
+        let c = 0; for (let mask = 0; mask < (1 << n); mask++) { const bits = []; for (let i = 0; i < n; i++) bits.push(mask >> i & 1); let first = -1; for (let i = 1; i < n; i++) if (bits[i] && bits[i - 1]) { first = i + 1; break; } if (first === n) c++; }
+        return exp(c, 1 << n);
+    }
+    if (q.title === '順列B') {
+        const m = t.match(/^([A-C、]+) の (\d) 人を含む (\d+) 人の選手.*が (\d) 人とも (\d+) 位までに入る/), k = num(m[2]), N = num(m[3]), top = num(m[5]);
+        if (m[1].split('、').length !== k || num(m[4]) !== k) return false;
+        let c = 0, tot = 0; const pos = [];
+        (function rec(d) { if (d === k) { tot++; if (pos.every(p => p < top)) c++; return; } for (let p = 0; p < N; p++) if (!pos.includes(p)) { pos.push(p); rec(d + 1); pos.pop(); } })(0);
+        return exp(c, tot);
+    }
+    if (q.title === '順列C') {
+        const m = t.match(/それぞれ、(\d+) 枚、(\d+) 枚、(\d+) 枚ある。いま、この (\d+) 枚/), cnt = [num(m[1]), num(m[2]), num(m[3])], n = num(m[4]);
+        if (cnt.reduce((a, b) => a + b, 0) !== n || num(t.match(/△が (\d+) 枚連続/)[1]) !== cnt[1] || num(t.match(/□も (\d+) 枚連続/)[1]) !== cnt[2]) return false;
+        let c = 0, tot = 0; const rem = cnt.slice(), seq = [];
+        (function rec(d) { if (d === n) { tot++; const run = x => { const idx = seq.map((v, k) => (v === x ? k : -1)).filter(k => k >= 0); return idx[idx.length - 1] - idx[0] + 1 === idx.length; }; if (run(1) && run(2)) c++; return; } for (let i = 0; i < 3; i++) if (rem[i] > 0) { rem[i]--; seq.push(i); rec(d + 1); seq.pop(); rem[i]++; } })(0);
+        return exp(c, tot);
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1937,6 +1989,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u33' && process.env.MUT33) {     // 変異テスト
+            const m = process.env.MUT33, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+) (個|枚|人|回)/, (a, x, y) => (+x + 1) + ' ' + y); if (q.title === '数え上げ') q.text = q.text.replace(/が (\d+) /, (a, x) => 'が ' + (+x + 1) + ' '); }
+            else continue;
+            if (m !== 'flag') { let bad = false; try { bad = !checkU33(q, ch); } catch (e2) { bad = true; } note(bad ? 'u33検出' : 'u33見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u33' && !checkU33(q, ch)) note('u33: 総当たりと不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u32' && process.env.MUT32) {     // 変異テスト
             const m = process.env.MUT32, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -2006,6 +2066,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (Object.keys(u33Pos).length) console.log('u33 正解位置(①〜⑤):', JSON.stringify(u33Pos));
 if (Object.keys(u32Pos).length) console.log('u32 正解位置(①〜⑤):', JSON.stringify(u32Pos));
 if (Object.keys(u31Pos).length) console.log('u31 正解位置(①〜⑤):', JSON.stringify(u31Pos));
 if (typeof u30Pos !== 'undefined' && Object.keys(u30Pos).length) { console.log('u30 正解位置:', JSON.stringify(u30Pos)); console.log('u30 切断面の形の出題数:', JSON.stringify(u30Shape)); }
