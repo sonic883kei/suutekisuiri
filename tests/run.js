@@ -1961,6 +1961,67 @@ function checkU33(q, ch) {
     return false;
 }
 
+
+// 確率（排反事象と独立試行）(u34): 問題文の数値だけから、全パターンの列挙で確率を求めて照合する
+const u34Pos = {};
+function checkU34(q, ch) {
+    const num = x => Number(x), t = q.text, ans = q.correctAnswer;
+    const ci = ch.findIndex(c => c.isCorrect);
+    if (ch.length !== 5 || ci < 0 || Math.abs(ch[ci].value - ans) > 1e-12 || !ch.every((c, i) => i === 0 || c.value > ch[i - 1].value + 1e-12) || !ch.every(c => c.value > 0 && c.value < 1)) return false;
+    const isDec = q.title === '樹形図形式';
+    for (const c of ch) {
+        if (isDec) { const m = c.htmlText.match(/(\d\.\d+)\s*$/); if (!m || Math.abs(+m[1] - c.value) > 1e-9) return false; }
+        else { const m = c.htmlText.match(/\{\{(\d+)\/(\d+)\}\}/); if (!m) return false; const g = (a, b) => (b ? g(b, a % b) : a); if (g(+m[1], +m[2]) !== 1 || Math.abs(+m[1] / +m[2] - c.value) > 1e-12) return false; }
+    }
+    u34Pos[ci + 1] = (u34Pos[ci + 1] || 0) + 1;
+    const exp = (c, tot) => Math.abs(c / tot - ans) < 1e-12;
+    const seqs = len => { let a = ['']; for (let i = 0; i < len; i++) a = a.flatMap(s => [s + 'H', s + 'T']); return a; };
+    if (q.title === '排反事象と独立試行') {
+        const m = t.match(/カードを (\d+) 枚持って.*ゲーム回数 (\d+) 回以内/), s0 = num(m[1]), T = num(m[2]); let c = 0;
+        const gm = t.match(/表が出たらカードを (\d+) 枚もらい、裏が出たらカードを (\d+) 枚失う/), g = num(gm[1]), l = num(gm[2]);
+        seqs(T).forEach(sq => { let k = s0; for (const ch2 of sq) { k += ch2 === 'H' ? g : -l; if (k <= 0) { c++; break; } } });
+        return exp(c, 1 << T);
+    }
+    if (q.title === 'じゃんけん') {
+        const n = num(t.match(/^(\d) 人がじゃんけん/)[1]); let D = 0, E = 0;                       // 1 回分の手の出し方を全部数える
+        for (let x = 0; x < Math.pow(3, n); x++) { const set = new Set(); let y = x; for (let i = 0; i < n; i++) { set.add(y % 3); y = Math.floor(y / 3); } if (set.size === 2) D++; else E++; }
+        const tot = D + E; let kind, k = 1;
+        if (/ちょうど (\d) 回目で初めて勝負がつく/.test(t)) { kind = 'at'; k = num(t.match(/ちょうど (\d) 回目/)[1]); }
+        else if (/(\d) 回以内に勝負がつく/.test(t)) { kind = 'within'; k = num(t.match(/(\d) 回以内/)[1]); }
+        else if (/(\d) 回続けてあいこ/.test(t)) { kind = 'draw'; k = num(t.match(/(\d) 回続けてあいこ/)[1]); }
+        else if (/1 回であいこになる/.test(t)) { kind = 'draw'; k = 1; }
+        else if (/1 回で勝負がつく/.test(t)) kind = 'one'; else return false;
+        // k 回ぶんの「勝負がついた／あいこ」の並びを全部たどる（重みは各回の出し方の数）
+        let win = 0, lose = 0;     // win: 条件を満たす重み、全体は tot^k
+        for (let mask = 0; mask < (1 << k); mask++) {
+            let w = 1, firstD = -1; const cat = []; for (let i = 0; i < k; i++) { const d = mask >> i & 1; cat.push(d); w *= d ? D : E; if (d && firstD < 0) firstD = i; }
+            const ok = kind === 'one' ? cat[0] === 1 : kind === 'at' ? firstD === k - 1 : kind === 'within' ? firstD >= 0 : cat.every(d => d === 0);
+            if (ok) win += w;
+        }
+        return exp(win, Math.pow(tot, k));
+    }
+    if (q.title === '樹形図形式') {
+        const names = t.match(/^([A-D、]+)の情報伝達者/)[1].split('、'), s = names.length - 1, p = num(t.match(/そのまま流す確率は (0\.\d)/)[1]), same = /が○という情報を受ける確率/.test(t);
+        if (!new RegExp(`${names[0]}が○という情報を受け取ったとき、${names[s]}が(○|×)`).test(t)) return false;
+        let tot = 0; for (let mask = 0; mask < (1 << s); mask++) { let st = 0, w = 1; for (let i = 0; i < s; i++) { const keep = !(mask >> i & 1); w *= keep ? p : 1 - p; if (!keep) st = 1 - st; } if ((st === 0) === same) tot += w; }
+        return Math.abs(tot - ans) < 1e-9;
+    }
+    if (q.title === '余事象') {
+        const m = t.match(/^(\d+) 本のくじの中に、(\d+) 本の当たりくじが入っている。このくじを (\d+) 本引く/), N = num(m[1]), H = num(m[2]), r = num(m[3]); let c = 0, tot = 0;
+        for (let mask = 0; mask < (1 << N); mask++) { let pc = 0, h = 0; for (let i = 0; i < N; i++) if (mask >> i & 1) { pc++; if (i < H) h++; } if (pc === r) { tot++; if (h >= 1) c++; } }
+        return exp(c, tot);
+    }
+    if (q.title === '排反事象と独立試行B') {
+        const run = num(t.match(/(\d) 回連続して表、あるいは/)[1]); let kind, T;
+        if (/(\d) 回以内で終了する/.test(t)) { kind = 'within'; T = num(t.match(/(\d) 回以内/)[1]); }
+        else if (/ちょうど (\d) 回目で終了する/.test(t)) { kind = 'exact'; T = num(t.match(/ちょうど (\d) 回目/)[1]); }
+        else if (/(\d) 回投げ終えた時点で/.test(t)) { kind = 'notEnd'; T = num(t.match(/(\d) 回投げ終えた/)[1]); } else return false;
+        let c = 0; seqs(T).forEach(sq => { let end = 0, cnt = 1; for (let i = 1; i < sq.length; i++) { cnt = sq[i] === sq[i - 1] ? cnt + 1 : 1; if (cnt >= run) { end = i + 1; break; } } if (kind === 'within' ? end > 0 : kind === 'exact' ? end === T : end === 0) c++; });
+        return exp(c, 1 << T);
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -1989,6 +2050,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u34' && process.env.MUT34) {     // 変異テスト
+            const m = process.env.MUT34, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+\.?\d*) (枚|回以内|本|回目|人|回続け|回投げ終え)/, (a, x, y) => (Number.isInteger(+x) ? +x + 1 : x) + ' ' + y); if (q.title === '樹形図形式') q.text = q.text.replace('そのまま流す確率は 0.', 'そのまま流す確率は 0.1').replace(/0\.1(\d)/, (a, d) => '0.' + ((+d % 9) + 1)); }
+            else continue;
+            if (m !== 'flag') { let bad = false; try { bad = !checkU34(q, ch); } catch (e2) { bad = true; } note(bad ? 'u34検出' : 'u34見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u34' && !checkU34(q, ch)) note('u34: 全列挙と不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u33' && process.env.MUT33) {     // 変異テスト
             const m = process.env.MUT33, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -2066,6 +2135,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (Object.keys(u34Pos).length) console.log('u34 正解位置(①〜⑤):', JSON.stringify(u34Pos));
 if (Object.keys(u33Pos).length) console.log('u33 正解位置(①〜⑤):', JSON.stringify(u33Pos));
 if (Object.keys(u32Pos).length) console.log('u32 正解位置(①〜⑤):', JSON.stringify(u32Pos));
 if (Object.keys(u31Pos).length) console.log('u31 正解位置(①〜⑤):', JSON.stringify(u31Pos));

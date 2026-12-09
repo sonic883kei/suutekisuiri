@@ -34,6 +34,7 @@ function pbChoices(n, d, extra) {
     const prim = extra.slice();                                   // 典型的な誤答＋分母をそろえたまま分子をずらしたもの
     for (let k = -3; k <= 4; k++) if (k) prim.push([n + k, d]);
     [[3, 4], [2, 3], [1, 2], [1, 3], [3, 5], [4, 5], [4, 3], [3, 2], [2, 1], [5, 4]].forEach(([x, y]) => prim.push([n * x, d * y]));
+    [[1, 2], [2, 3], [3, 4], [4, 3], [3, 2]].forEach(([x, y]) => prim.push([d * y - (d - n) * x, d * y]));   // 1 に近い側・遠い側（余事象の分数をずらしたもの）
     const sec = [[n + 1, d + 1], [n, d + 1], [n, d - 1], [n, d + 2], [3 * n, d]];
     for (const set of [prim, prim.concat(sec)]) {
         const ch = soChoices(mk(n, d), set.filter(ok).map(([a, b]) => mk(a, b)), false);
@@ -41,10 +42,10 @@ function pbChoices(n, d, extra) {
     }
     return null;
 }
-const pbQ = (title, text, n, d, extra, steps, figure) => {
+const pbQ = (title, text, n, d, extra, steps, figure, unit) => {
     const ch = pbChoices(n, d, extra); if (!ch) return null;
     const [a, b] = pbRed(n, d);
-    return { unit: PB_UNIT, title, text, prompt: '', correctAnswer: a / b, fraction: true, customChoices: ch, steps, ...(figure ? { figure } : {}) };
+    return { unit: unit || PB_UNIT, title, text, prompt: '', correctAnswer: a / b, fraction: true, customChoices: ch, steps, ...(figure ? { figure } : {}) };
 };
 
 // ============ Lv.1 数え上げ（2個のサイコロ） ============
