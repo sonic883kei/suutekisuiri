@@ -27,12 +27,12 @@ const pbRaw = (n, d) => `{{${n}/${d}}}`;
 const pbEq = (n, d) => { const [a, b] = pbRed(n, d); return a === n && b === d ? pbFr(n, d) : `${pbRaw(n, d)}＝${pbFr(n, d)}`; };                                                           // 約分前の表記（途中式用）
 
 // 分数5択（正解の位置は偏らない）。extra は誤答の候補 [[分子, 分母], …]
-function pbChoices(n, d, extra) {
+function pbChoices(n, d, extra, pure) {
     [n, d] = pbRed(n, d);
     const mk = (a, b) => { const [x, y] = pbRed(a, b); return { v: x / y, html: pbFr(x, y) }; };
     const ok = ([a, b]) => Number.isInteger(a) && Number.isInteger(b) && a > 0 && b > 0 && a < b && a / b > n / d / 6 && a / b < n / d * 6;   // 正解から極端に離れた値は誤答にしない
     const prim = extra.slice();                                   // 典型的な誤答＋分母をそろえたまま分子をずらしたもの
-    for (let k = -3; k <= 4; k++) if (k) prim.push([n + k, d]);
+    if (!pure) for (let k = -3; k <= 4; k++) if (k) prim.push([n + k, d]);          // pure: 典型的な誤答だけを使う（分子をずらしただけの値は混ぜない）
     [[3, 4], [2, 3], [1, 2], [1, 3], [3, 5], [4, 5], [4, 3], [3, 2], [2, 1], [5, 4]].forEach(([x, y]) => prim.push([n * x, d * y]));
     [[1, 2], [2, 3], [3, 4], [4, 3], [3, 2]].forEach(([x, y]) => prim.push([d * y - (d - n) * x, d * y]));   // 1 に近い側・遠い側（余事象の分数をずらしたもの）
     const sec = [[n + 1, d + 1], [n, d + 1], [n, d - 1], [n, d + 2], [3 * n, d]];
@@ -42,8 +42,8 @@ function pbChoices(n, d, extra) {
     }
     return null;
 }
-const pbQ = (title, text, n, d, extra, steps, figure, unit) => {
-    const ch = pbChoices(n, d, extra); if (!ch) return null;
+const pbQ = (title, text, n, d, extra, steps, figure, unit, pure) => {
+    const ch = pbChoices(n, d, extra, pure); if (!ch) return null;
     const [a, b] = pbRed(n, d);
     return { unit: unit || PB_UNIT, title, text, prompt: '', correctAnswer: a / b, fraction: true, customChoices: ch, steps, ...(figure ? { figure } : {}) };
 };

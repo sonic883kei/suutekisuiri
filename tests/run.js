@@ -2022,6 +2022,51 @@ function checkU34(q, ch) {
     return false;
 }
 
+
+// 確率（反復試行・条件付確率・期待値）(u35): 問題文の数値だけから、総当たり（全パターンの列挙）で求めて照合する
+const u35Pos = {};
+function checkU35(q, ch) {
+    const num = x => Number(x), t = q.text, ans = q.correctAnswer;
+    const ci = ch.findIndex(c => c.isCorrect);
+    if (ch.length !== 5 || ci < 0 || Math.abs(ch[ci].value - ans) > 1e-12 || !ch.every((c, i) => i === 0 || c.value > ch[i - 1].value + 1e-12)) return false;
+    u35Pos[ci + 1] = (u35Pos[ci + 1] || 0) + 1;
+    if (q.title !== '期待値') {
+        if (!ch.every(c => c.value > 0 && c.value < 1)) return false;
+        for (const c of ch) { const m = c.htmlText.match(/\{\{(\d+)\/(\d+)\}\}/); if (!m) return false; const g = (a, b) => (b ? g(b, a % b) : a); if (g(+m[1], +m[2]) !== 1 || Math.abs(+m[1] / +m[2] - c.value) > 1e-12) return false; }
+    }
+    const exp = (c, tot) => Math.abs(c / tot - ans) < 1e-12;
+    if (q.title === '反復試行') {
+        const m = t.match(/(\d+) 回に (\d+) 回の割合.*A が (\d+) 回.* (\d+) 回(?:ゴールを決める|シュートを決める|的に当てる)確率/), M = num(m[1]), K = num(m[2]), n = num(m[3]), r = num(m[4]);
+        let c = 0;     // 1回ごとの結果を M 通り（成功 K 通り・失敗 M−K 通り）に分けて、n 回ぶんをすべて数える
+        const total = Math.pow(M, n); for (let x = 0; x < total; x++) { let y = x, ok = 0; for (let i = 0; i < n; i++) { if (y % M < K) ok++; y = Math.floor(y / M); } if (ok === r) c++; }
+        return exp(c, total);
+    }
+    if (q.title === '乗法定理') {
+        const m = t.match(/白玉 (\d+) 個と赤玉 (\d+) 個.*もう (\d+) 個加えて/), a = num(m[1]), b = num(m[2]), kk = num(m[3]);
+        const both = /白玉と赤玉が 1 回ずつ/.test(t);
+        // 通分して確率を厳密に比較：Σ(w1·w2)/((a+b)(a+b+kk))
+        let sum = 0; for (const f of ['W', 'R']) for (const g of ['W', 'R']) { const W = a + (f === 'W' ? kk : 0), R = b + (f === 'R' ? kk : 0); if (both ? f !== g : (f === 'W' && g === 'R')) sum += (f === 'W' ? a : b) * (g === 'W' ? W : R); }
+        return exp(sum, (a + b) * (a + b + kk));
+    }
+    if (q.title === '原因の確率') {
+        const m = t.match(/^ある学校で通学方法の調査を行ったところ、(\S+?)を利用している生徒は全体の (\d+)%、(\S+?)を利用している生徒は全体の (\d+)%、(どちらも利用している|どちらも利用していない)生徒は全体の (\d+)%であることが分かった。(\S+?)を利用している生徒の中から 1 人選んだとき、その生徒が(\S+?)も利用している確率/);
+        const [X, a, Y, b, kind, v, A, B] = [m[1], num(m[2]), m[3], num(m[4]), m[5], num(m[6]), m[7], m[8]];
+        if (!((A === X && B === Y) || (A === Y && B === X))) return false;
+        let both; // 100 人の集合で人数を数える（どちらも利用／どちらも利用していない から重なりを求める）
+        if (kind === 'どちらも利用している') both = v; else both = a + b - (100 - v);
+        let inA = 0, inBoth = 0; for (let i = 0; i < 100; i++) { const hasX = i < a, hasY = i >= a - both && i < a - both + b; if ((A === X ? hasX : hasY)) { inA++; if (hasX && hasY) inBoth++; } }
+        if (inA !== (A === X ? a : b)) return false;
+        return exp(inBoth, inA);
+    }
+    if (q.title === '期待値') {
+        const N = num(t.match(/^全部で (\d+) 本のくじ/)[1]); let sum = 0, cnt = 0;
+        for (const m of t.matchAll(/(\d) 等 (\d+)円が (\d+) 本/g)) { sum += num(m[2]) * num(m[3]); cnt += num(m[3]); }
+        if (cnt >= N || cnt === 0) return false;
+        return Math.abs(sum / N - ans) < 1e-9 && ch.every((c, i) => c.value === ans + (i - ci) * 50) && ch.every(c => c.value > 0);
+    }
+    return false;
+}
+
 console.log(`単元数: ${R.UnitRegistry.list().length} / 各単元 ${N} 回生成\n`);
 for (const u of R.UnitRegistry.list()) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(u.id)) continue;
@@ -2050,6 +2095,14 @@ for (const u of R.UnitRegistry.list()) {
             else if (m === 'text') { q.text = q.text.replace(/\d+/, x => String(+x + 1)); }
             if (m === 'text' || m === 'fig') { try { if (!checkU28(q, ch)) note('u28検出', q.title); else note('u28見逃し:' + q.title, q.text.slice(0, 60)); } catch (e) { note('u28検出', q.title); } continue; }
         }
+        if (u.id === 'u35' && process.env.MUT35) {     // 変異テスト
+            const m = process.env.MUT35, ci = ch.findIndex(c => c.isCorrect);
+            if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
+            else if (m === 'text') { q.text = q.text.replace(/(\d+)(%| 回に| 回| 個| 本|円)/, (a, x, y) => (+x + (y === '%' ? 5 : 1)) + y); }
+            else continue;
+            if (m !== 'flag') { let bad = false; try { bad = !checkU35(q, ch); } catch (e2) { bad = true; } note(bad ? 'u35検出' : 'u35見逃し:' + q.title, q.text.slice(0, 50)); continue; }
+        }
+        if (u.id === 'u35' && !checkU35(q, ch)) note('u35: 総当たりと不一致', q.title + ' ' + q.text.replace(/\n/g, ' / '));
         if (u.id === 'u34' && process.env.MUT34) {     // 変異テスト
             const m = process.env.MUT34, ci = ch.findIndex(c => c.isCorrect);
             if (m === 'flag') { ch[ci].isCorrect = false; ch[(ci + 1) % 5].isCorrect = true; }
@@ -2135,6 +2188,7 @@ for (const u of R.UnitRegistry.list()) {
     console.log(`${keys.length ? 'NG' : 'OK'}  ${u.id.padEnd(3)} ${u.name}  (異なる問題文 ${seen.size}${seen.size < 100 ? ' ⚠少ない' : ''})`);
     keys.forEach(k => console.log(`      - ${k}  ×${issues[k].n}   例: ${String(issues[k].ex).slice(0, 90)}`));
 }
+if (Object.keys(u35Pos).length) console.log('u35 正解位置(①〜⑤):', JSON.stringify(u35Pos));
 if (Object.keys(u34Pos).length) console.log('u34 正解位置(①〜⑤):', JSON.stringify(u34Pos));
 if (Object.keys(u33Pos).length) console.log('u33 正解位置(①〜⑤):', JSON.stringify(u33Pos));
 if (Object.keys(u32Pos).length) console.log('u32 正解位置(①〜⑤):', JSON.stringify(u32Pos));
