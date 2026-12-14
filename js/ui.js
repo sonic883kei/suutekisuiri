@@ -8,7 +8,7 @@
  */
 
 const ALL_UNITS = UnitRegistry.list();
-const APP_BUILD = '20261209b';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
+const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
 
         let configUnit = 'all';
 
@@ -85,7 +85,7 @@ const APP_BUILD = '20261209b';   // index.html の data-build と同じ値にす
             `;
             let lastSec = null;
             ALL_UNITS.forEach(u => {
-                const sec = u.section || '数的推理';
+                const sec = unitSection(u);
                 if (sec !== lastSec) { lastSec = sec; const h = document.createElement('div'); h.className = 'col-span-2 sm:col-span-3 text-xs font-bold text-indigo-300 mt-2 pt-1 border-t border-slate-700'; h.textContent = '■ ' + sec; grid.appendChild(h); }
                 const btn = document.createElement('button');
                 btn.onclick = () => selectConfigUnit(u.id);
@@ -94,6 +94,13 @@ const APP_BUILD = '20261209b';   // index.html の data-build と同じ値にす
                 btn.innerHTML = `<span class="text-xs font-bold truncate">${u.name}</span>`;
                 grid.appendChild(btn);
             });
+        }
+
+        // 単元選択画面の見出し：section 指定のない前半の単元は、番号で「方程式と不等式」(①〜⑮)／「数の性質と計算」(⑯〜㉓)に分ける
+        function unitSection(u) {
+            if (u.section) return u.section;
+            const n = parseInt(String(u.id).replace(/\D/g, ''), 10);
+            return n <= 15 ? '方程式と不等式' : n <= 23 ? '数の性質と計算' : '数的推理';
         }
 
         function cfgUnitBtnClass(unitId, selected) {
@@ -260,7 +267,7 @@ const APP_BUILD = '20261209b';   // index.html の data-build と同じ値にす
             container.innerHTML = '';
             let lastSec = null;
             ALL_UNITS.forEach(u => {
-                const sec = u.section || '数的推理';
+                const sec = unitSection(u);
                 if (sec !== lastSec) { lastSec = sec; const h = document.createElement('div'); h.className = 'col-span-2 text-xs font-bold text-indigo-300 mt-1 pt-1 border-t border-slate-700'; h.textContent = '■ ' + sec; container.appendChild(h); }
                 const isChecked = cbtSelectedUnits.includes(u.id);
                 const item = document.createElement('label');
