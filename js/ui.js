@@ -8,7 +8,7 @@
  */
 
 const ALL_UNITS = UnitRegistry.list();
-const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
+const APP_BUILD = '20261218a';   // index.html の data-build と同じ値にする（食い違うと画面に警告）
 
         let configUnit = 'all';
 
@@ -42,6 +42,7 @@ const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にす
             document.getElementById('view-select').classList.add('hidden');
             document.getElementById('view-practice').classList.add('hidden');
             document.getElementById('cbt-status-bar').classList.add('hidden');
+            document.getElementById('practice-config-banner').classList.remove('hidden');   // CBT時のみ startCBT で隠す
             document.getElementById('cbt-result-card').classList.add('hidden');
             document.getElementById('nav-change-config-btn').classList.add('hidden');
             ['nav-review-btn', 'nav-stats-btn', 'nav-reset-btn', 'nav-history-btn'].forEach(id => {
@@ -339,6 +340,7 @@ const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にす
             hideAllViews();
             document.getElementById('cbt-status-bar').classList.remove('hidden');
             document.getElementById('view-practice').classList.remove('hidden');
+            document.getElementById('practice-config-banner').classList.add('hidden');   // CBTでは「現在の設定／メニューへ」の行は不要
 
             startCBTOverallTimer();
             generateNewQuestion();
@@ -417,7 +419,7 @@ const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にす
             const totalElapsedSec = Math.max(0, cbtMaxOverallTime - cbtOverallRemainingTime);
             const copyMin = Math.floor(totalElapsedSec / 60);
             const copySec = Math.round(totalElapsedSec % 60);
-            const text = `【数的推理ドリル CBT模擬試験結果】\n正解数: ${correctCount} / ${totalCount}\n正解率: ${accPct}%\n解答時間: ${copyMin}分${String(copySec).padStart(2, '0')}秒`;
+            const text = `【高卒公務員試験 数的推理 CBT模擬試験結果】\n正解数: ${correctCount} / ${totalCount}\n正解率: ${accPct}%\n解答時間: ${copyMin}分${String(copySec).padStart(2, '0')}秒`;
 
             copyTextRobust(text, '結果をコピーしました');
         }
@@ -468,7 +470,7 @@ const APP_BUILD = '20261214a';   // index.html の data-build と同じ値にす
             } catch (e) {}
             if (!globalHistory.length) { showToast('コピーする履歴がありません'); return; }
             const lines = globalHistory.map(h => `${h.date}　10問テスト　${h.score}（${h.accuracy}）　${h.totalTime}`);
-            copyTextRobust(`【数的推理ドリル CBT模擬試験 履歴（直近${globalHistory.length}回）】\n${lines.join('\n')}`, '履歴をコピーしました');
+            copyTextRobust(`【高卒公務員試験 数的推理 CBT模擬試験 履歴（直近${globalHistory.length}回）】\n${lines.join('\n')}`, '履歴をコピーしました');
         }
 
 
